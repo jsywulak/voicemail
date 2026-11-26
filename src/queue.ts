@@ -1,5 +1,6 @@
 import { getVoicemail, setStatus } from "./db";
 import { parseKey } from "./keys";
+import { summarize } from "./summarize";
 import { transcribe } from "./transcribe";
 
 /** Body of an R2 event notification message. */
@@ -31,6 +32,8 @@ export async function handleBatch(batch: MessageBatch<R2Event>, env: Env): Promi
     try {
       if (batch.queue === "vm-audio" && stage === "audio") {
         await transcribe(env, id);
+      } else if (batch.queue === "vm-transcripts" && stage === "transcripts") {
+        await summarize(env, id);
       } else {
         console.warn(`no handler for ${stage} on ${batch.queue}`);
       }

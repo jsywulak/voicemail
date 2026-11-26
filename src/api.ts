@@ -1,5 +1,5 @@
 import { deleteVoicemail, insertVoicemail, listVoicemails, setStatus } from "./db";
-import { allKeys, audioKey, isValidId, transcriptKey } from "./keys";
+import { allKeys, audioKey, isValidId, summaryKey, transcriptKey } from "./keys";
 import { parseWav } from "./wav";
 
 export const MAX_UPLOAD_BYTES = 30 * 1024 * 1024;
@@ -30,6 +30,7 @@ export async function handleApi(request: Request, env: Env, url: URL): Promise<R
   if (parts.length === 3 && method === "DELETE") return removeVoicemail(env, id);
   if (parts.length === 4 && parts[3] === "audio" && method === "GET") return streamAudio(request, env, id);
   if (parts.length === 4 && parts[3] === "transcript" && method === "GET") return getTranscript(env, id);
+  if (parts.length === 4 && parts[3] === "summary" && method === "GET") return getSummary(env, id);
   return notFound();
 }
 
@@ -92,4 +93,10 @@ async function getTranscript(env: Env, id: string): Promise<Response> {
   const object = await env.BUCKET.get(transcriptKey(id));
   if (!object) return notFound();
   return new Response(object.body, { headers: { "content-type": "text/plain; charset=utf-8" } });
+}
+
+async function getSummary(env: Env, id: string): Promise<Response> {
+  const object = await env.BUCKET.get(summaryKey(id));
+  if (!object) return notFound();
+  return new Response(object.body, { headers: { "content-type": "application/json" } });
 }

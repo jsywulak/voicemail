@@ -52,3 +52,19 @@ export async function deleteVoicemail(db: D1Database, id: string): Promise<boole
   const { meta } = await db.prepare("DELETE FROM voicemails WHERE id = ?").bind(id).run();
   return meta.changes > 0;
 }
+
+export async function saveSummary(
+  db: D1Database,
+  id: string,
+  s: { caller_name: string | null; callback_number: string | null; date: string | null; time: string | null; summary: string; urgent: boolean },
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE voicemails
+         SET status = 'done', error = NULL, updated_at = ?,
+             caller_name = ?, callback_number = ?, date = ?, time = ?, summary = ?, urgent = ?
+       WHERE id = ?`,
+    )
+    .bind(now(), s.caller_name, s.callback_number, s.date, s.time, s.summary, s.urgent ? 1 : 0, id)
+    .run();
+}

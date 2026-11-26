@@ -1,0 +1,100 @@
+import { calendarContext } from "./dates";
+import { getVoicemail, saveSummary, setStatus } from "./db";
+import { summaryKey, transcriptKey } from "./keys";
+import { normalizeSummary, type Summary } from "./normalize";
+
+const NO_SPEECH: Summary = {
+  caller_name: null,
+  callback_number: null,
+  date: null,
+  time: null,
+  summary: "No message (no speech detected)",
+  urgent: false,
+};
+
+const SYSTEM_PROMPT = `You extract details from office voicemail transcripts. Reply with a single JSON object and nothing else.
+
+Fields:
+- caller_name: the caller's name exactly as they said it. If they state their company, append it after a comma, e.g. "Dana Whitfield, Acme Plumbing". null if they don't say their name. Never guess or invent a name.
+- callback_number: the phone number they want a call back on, exactly as spoken, formatted like 555-123-4567. Add an extension as " x204". null if no complete number is given. Never invent, guess or complete digits: if the number is cut off or incomplete, use null.
+- date: a specific date the caller mentions (an appointment, visit or deadline) as YYYY-MM-DD, taken from the calendar provided. "Tomorrow" and weekday names must be looked up in that calendar. null if no specific day is mentioned (e.g. "later this week", "soon").
+- time: a specific time the caller mentions, as HH:MM in 24-hour time ("3 PM" is "15:00", "10:30 in the morning" is "10:30"). null if none.
+- summary: what the caller wants, in under 20 words. Do not include the caller's name.
+- urgent: true only if the caller says it is urgent, an emergency, time-sensitive, or needs action today. Otherwise false.`;
+
+const SCHEMA = {
+  type: "object",
+  properties: {
+    caller_name: { type: ["string", "null"] },
+    callback_number: { type: ["string", "null"] },
+    date: { type: ["string", "null"] },
+    time: { type: ["string", "null"] },
+    summary: { type: "string" },
+    urgent: { type: "boolean" },
+  },
+  required: ["caller_name", "callback_number", "date", "time", "summary", "urgent"],
+};
+
+/** Pull a JSON object out of a model response that may be an object or a string. */
+function parseModelOutput(response: unknown): Record<string, unknown> {
+  if (response && typeof response === "object") return response as Record<string, unknown>;
+  if (typeof response === "string") {
+    const start = response.indexOf("{");
+    const end = response.lastIndexOf("}");
+    if (start >= 0 && end > start) return JSON.parse(response.slice(start, end + 1));
+  }
+  throw new Error(`Model returned no JSON object: ${String(response).slice(0, 200)}`);
+}
+
+async function askModel(env: Env, transcript: string, createdAt: string): Promise<Record<string, unknown>> {
+  const messages = [
+    { role: "system", content: SYSTEM_PROMPT },
+    {
+      role: "user",
+      content: `${calendarContext(createdAt, env.TIMEZONE)}\n\nTranscript:\n"""\n${transcript}\n"""`,
+    },
+  ];
+  const model = env.LLM_MODEL as Parameters<Ai["run"]>[0];
+  try {
+    const result: any = await env.AI.run(model, {
+      messages,
+      response_format: { type: "json_schema", json_schema: SCHEMA },
+      temperature: 0,
+      max_tokens: 400,
+    } as any);
+    return parseModelOutput(result?.response);
+  } catch (err) {
+    // JSON mode isn't guaranteed ("JSON Mode couldn't be met"); retry once with
+    // the prompt alone and parse leniently.
+    console.warn(`JSON mode failed (${err instanceof Error ? err.message : err}); retrying without schema`);
+    const result: any = await env.AI.run(model, { messages, temperature: 0, max_tokens: 400 } as any);
+    return parseModelOutput(result?.response);
+  }
+}
+
+/** Stage 3: transcripts/{id}.txt → LLM → summaries/{id}.json + D1 row (done). */
+export async function summarize(env: Env, id: string): Promise<void> {
+  const row = await getVoicemail(env.DB, id);
+  if (!row) {
+    console.warn(`summarize: voicemail ${id} no longer exists; skipping`);
+    return;
+  }
+  await setStatus(env.DB, id, "summarizing");
+
+  const object = await env.BUCKET.get(transcriptKey(id));
+  if (!object) throw new Error(`Transcript transcripts/${id}.txt is missing from storage`);
+  const transcript = (await object.text()).trim();
+
+  // Fewer than 2 words: nothing worth sending to the model.
+  const summary =
+    transcript.split(/\s+/).filter(Boolean).length < 2
+      ? NO_SPEECH
+      : normalizeSummary(await askModel(env, transcript, row.created_at), transcript);
+
+  if (!(await getVoicemail(env.DB, id))) return; // deleted meanwhile
+  await env.BUCKET.put(summaryKey(id), JSON.stringify(summary, null, 2), {
+    httpMetadata: { contentType: "application/json" },
+  });
+  await saveSummary(env.DB, id, summary);
+  console.log(`summarize: ${id} → ${JSON.stringify(summary)}`);
+}

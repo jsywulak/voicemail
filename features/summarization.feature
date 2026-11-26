@@ -1,0 +1,13 @@
+Feature: Summarizing transcripts
+  When transcripts/{id}.txt lands in R2, an event on the vm-transcripts queue
+  runs the summarizer. It writes summaries/{id}.json and fills in the D1 row,
+  which moves to "done".
+
+  Background:
+    Given I am signed in
+
+  Scenario: A transcribed voicemail is summarized
+    When I upload the "plumber_urgent" voicemail
+    Then within 180 seconds the voicemail's status is "done"
+    And the summary fields have the right types
+    And its summary file matches the list entry
