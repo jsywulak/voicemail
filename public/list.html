@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voicemails</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>Voicemails</h1>
+    <nav>
+      <a href="/" class="button-link">Record</a>
+      <form method="post" action="/logout"><button type="submit" class="secondary">Sign out</button></form>
+    </nav>
+  </header>
+  <main>
+    <p id="empty" hidden>No voicemails yet. <a href="/">Record one</a>.</p>
+    <p id="load-error" class="error" role="alert" hidden></p>
+    <ul id="voicemails" class="voicemails"></ul>
+  </main>
+  <template id="voicemail-template">
+    <li class="voicemail">
+      <div class="summary-row">
+        <button type="button" class="play" aria-label="Play and show details">▶</button>
+        <div class="main">
+          <div class="line1">
+            <span class="urgent-badge" hidden>Urgent</span>
+            <span class="caller"></span>
+            <a class="callback"></a>
+          </div>
+          <p class="summary"></p>
+          <p class="error"></p>
+          <button type="button" class="retry">Retry</button>
+          <div class="meta">
+            <span class="status"></span>
+            <span class="mentioned"></span>
+            <span class="received"></span>
+          </div>
+        </div>
+      </div>
+      <div class="details" hidden>
+        <audio controls preload="none"></audio>
+        <p class="transcript"></p>
+        <div class="actions">
+          <button type="button" class="delete danger">Delete</button>
+        </div>
+      </div>
+    </li>
+  </template>
+  <script src="/list.js" type="module"></script>
+</body>
+</html>

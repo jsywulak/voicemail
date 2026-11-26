@@ -112,15 +112,16 @@ async function getSummary(env: Env, id: string): Promise<Response> {
 }
 
 /**
- * Replay a stage by re-writing its input object: the R2 write fires the same
+ * Replay a stage (?from=transcribe|summarize) by re-writing its input object: the R2 write fires the same
  * event notification as the original. Re-writing drops any test failure flag.
  */
 async function retry(env: Env, id: string, from: string | null): Promise<Response> {
-  const stage = from ?? "transcribe";
-  if (stage !== "transcribe" && stage !== "summarize") {
+  if (from !== null && from !== "transcribe" && from !== "summarize") {
     return json({ error: 'from must be "transcribe" or "summarize"' }, 400);
   }
   if (!(await getVoicemail(env.DB, id))) return notFound();
+  // No stage given (the list page's Retry button): reuse the transcript if there is one.
+  const stage = from ?? ((await env.BUCKET.head(transcriptKey(id))) ? "summarize" : "transcribe");
 
   const key = stage === "transcribe" ? audioKey(id) : transcriptKey(id);
   const object = await env.BUCKET.get(key);

@@ -6,3 +6,43 @@ form input { display: block; width: 100%; box-sizing: border-box; font-size: 1.1
 button { font-size: 1.1rem; padding: 12px 20px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; }
 form button { width: 100%; margin-top: 8px; }
 .error { color: var(--danger); }
+
+/* ── Shared layout ─────────────────────────────────────────── */
+:root { --muted: #6b7280; --border: #e5e7eb; --card: #fff; --bg: #f9fafb; --urgent: #b91c1c; --ok: #15803d; --warn: #b45309; }
+@media (prefers-color-scheme: dark) {
+  :root { --muted: #9ca3af; --border: #374151; --card: #111827; --bg: #030712; }
+}
+body { background: var(--bg); }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.topbar h1 { margin: 0; font-size: 1.5rem; }
+.topbar nav { display: flex; gap: 8px; align-items: center; }
+.topbar form { margin: 0; }
+.button-link { display: inline-block; padding: 10px 16px; border-radius: 8px; background: var(--accent); color: #fff; text-decoration: none; }
+button.secondary { background: transparent; color: inherit; border: 1px solid var(--border); }
+button.danger { background: var(--danger); }
+button { cursor: pointer; }
+button:disabled { opacity: 0.5; }
+
+/* ── Voicemail list ────────────────────────────────────────── */
+.voicemails { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; max-width: 900px; }
+.voicemail { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+.voicemail.is-urgent { border-left: 5px solid var(--urgent); }
+.summary-row { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
+.play { flex: none; width: 48px; height: 48px; border-radius: 50%; padding: 0; font-size: 1.1rem; }
+.main { flex: 1; min-width: 0; }
+.line1 { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.caller { font-weight: 600; }
+.callback { font-size: 1.05rem; }
+.urgent-badge { background: var(--urgent); color: #fff; border-radius: 4px; padding: 1px 6px; font-size: 0.8rem; font-weight: 700; text-transform: uppercase; }
+.summary { margin: 4px 0; }
+.voicemail .error { margin: 4px 0; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 0.85rem; }
+.status { font-weight: 600; }
+.status-done { color: var(--ok); }
+.status-failed { color: var(--danger); }
+.status-uploaded, .status-transcribing, .status-summarizing { color: var(--warn); }
+.details { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.details audio { width: 100%; }
+.transcript { white-space: pre-wrap; }
+.actions { display: flex; gap: 8px; justify-content: flex-end; }
+[hidden] { display: none !important; }
