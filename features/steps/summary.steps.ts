@@ -1,40 +1,17 @@
 import { Given, Then } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import type { VoicemailWorld } from "../support/world.ts";
-import { eventually } from "../support/poll.ts";
 import { addDays, localMoment, weekdayOf } from "../../src/dates.ts";
+import { fixture, uploadOk, waitForStatus } from "../support/voicemails.ts";
 
 const TIMEZONE = process.env.TIMEZONE ?? "America/New_York";
-
-async function listEntry(world: VoicemailWorld, id: string) {
-  const res = await world.request("GET", "/api/voicemails");
-  return (res.json.voicemails as any[]).find((v) => v.id === id);
-}
-
-async function waitForStatus(world: VoicemailWorld, status: string, seconds: number) {
-  world.vars.v = await eventually(`voicemail ${world.vars.id} to be ${status}`, seconds, async () => {
-    const v = await listEntry(world, world.vars.id);
-    if (v?.status === "failed" && status !== "failed") throw new Error(`voicemail failed: ${v.error}`);
-    return v?.status === status ? v : undefined;
-  });
-  const t = await world.request("GET", `/api/voicemails/${world.vars.id}/transcript`);
-  world.vars.transcript = t.status === 200 ? t.text : "(none)";
-}
 
 /** Context appended to assertion failures: tuning the prompt needs to see what the model saw. */
 const ctx = (world: VoicemailWorld) =>
   `\n  transcript: ${world.vars.transcript}\n  extracted:  ${JSON.stringify(world.vars.v)}`;
 
-Given("the {string} voicemail has been processed", async function (this: VoicemailWorld, fixture: string) {
-  const body = readFileSync(new URL(`../fixtures/${fixture}.wav`, import.meta.url));
-  const res = await this.send("POST", "/api/voicemails", {
-    body: new Uint8Array(body),
-    headers: { "content-type": "audio/wav" },
-  });
-  assert.equal(res.status, 201, `upload failed: ${res.status} ${res.text}`);
-  this.createdIds.push(res.json.id);
-  this.vars.id = res.json.id;
+Given("the {string} voicemail has been processed", async function (this: VoicemailWorld, name: string) {
+  await uploadOk(this, fixture(name));
   await waitForStatus(this, "done", 180);
 });
 

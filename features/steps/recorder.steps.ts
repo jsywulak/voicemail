@@ -40,7 +40,13 @@ When("I open the recorder page", async function (this: VoicemailWorld) {
 When("I record for {int} seconds", async function (this: VoicemailWorld, seconds: number) {
   const page = this.page!;
   await page.getByRole("button", { name: "Record" }).click();
-  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+  try {
+    await expect(page.getByRole("button", { name: "Stop" })).toBeVisible({ timeout: 15_000 });
+  } catch (err) {
+    const shown = await page.locator("#mic-error").textContent();
+    throw new Error(`Recording didn't start. Page message: ${shown || "(none)"}. ` +
+      `Page errors: ${JSON.stringify(this.vars.pageErrors)}\n${err}`);
+  }
   await page.waitForTimeout(seconds * 1000);
   await page.getByRole("button", { name: "Stop" }).click();
 });

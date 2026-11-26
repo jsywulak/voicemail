@@ -14,7 +14,8 @@
     "rollback": "wrangler rollback",
     "tail": "wrangler tail",
     "secrets:scan": "gitleaks git --redact --no-banner --verbose",
-    "secrets:scan-files": "gitleaks dir . --redact --no-banner --verbose"
+    "secrets:scan-files": "gitleaks dir . --redact --no-banner --verbose",
+    "reprocess": "node --import tsx scripts/reprocess.ts"
   },
   "devDependencies": {
     "@cucumber/cucumber": "^13.3.0",

@@ -2,34 +2,17 @@ import { When, Then } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
 import type { VoicemailWorld } from "../support/world.ts";
 import { makeWav } from "../support/wav.ts";
+import { listEntry, upload } from "../support/voicemails.ts";
 
 const STATUSES = ["uploaded", "transcribing", "summarizing", "done", "failed"];
 
-async function upload(world: VoicemailWorld, body: Buffer, contentType = "audio/wav") {
-  const res = await world.send("POST", "/api/voicemails", {
-    body: new Uint8Array(body),
-    headers: { "content-type": contentType },
-  });
-  if (res.status === 201 && res.json?.id) {
-    world.createdIds.push(res.json.id);
-    world.vars.id = res.json.id;
-    world.vars.uploaded = body;
-  }
-  return res;
-}
-
-async function findInList(world: VoicemailWorld, id: string) {
-  const res = await world.request("GET", "/api/voicemails");
-  assert.equal(res.status, 200, `list returned ${res.status}`);
-  return (res.json.voicemails as any[]).find((v) => v.id === id);
-}
 
 When("I upload a {int}-second recording", async function (this: VoicemailWorld, seconds: number) {
   await upload(this, makeWav(seconds));
 });
 
 When("I upload a file that is not a WAV recording", async function (this: VoicemailWorld) {
-  await upload(this, Buffer.from("ID3\u0003 this is pretending to be an mp3".repeat(20)), "audio/mpeg");
+  await upload(this, Buffer.from("ID3\u0003 this is pretending to be an mp3".repeat(20)), { "content-type": "audio/mpeg" });
 });
 
 When("I upload a recording larger than 30 MB", async function (this: VoicemailWorld) {
@@ -42,7 +25,7 @@ Then("the response contains the new voicemail's id", function (this: VoicemailWo
 });
 
 Then("the voicemail is in the list", async function (this: VoicemailWorld) {
-  const v = await findInList(this, this.vars.id);
+  const v = await listEntry(this, this.vars.id);
   assert.ok(v, "voicemail not found in GET /api/voicemails");
   assert.ok(STATUSES.includes(v.status), `unexpected status ${v.status}`);
   this.vars.listed = v;
@@ -60,7 +43,7 @@ Then("it is listed with a creation time within the last minute", function (this:
 });
 
 Then("the voicemail is not in the list", async function (this: VoicemailWorld) {
-  assert.equal(await findInList(this, this.vars.id), undefined);
+  assert.equal(await listEntry(this, this.vars.id), undefined);
 });
 
 When("I fetch its audio", async function (this: VoicemailWorld) {

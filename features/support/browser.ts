@@ -22,6 +22,10 @@ export async function openPage(world: VoicemailWorld, extraArgs: string[] = []):
   const [name, value] = (await world.authHeaders()).cookie.split(/=(.*)/s);
   await world.context.addCookies([{ name, value, url: world.baseUrl }]);
   world.page = await world.context.newPage();
+  // Collected so a failing step can say what went wrong inside the page.
+  world.vars.pageErrors = [];
+  world.page.on("pageerror", (e) => world.vars.pageErrors.push(e.message));
+  world.page.on("console", (m) => m.type() === "error" && world.vars.pageErrors.push(m.text()));
   return world.page;
 }
 

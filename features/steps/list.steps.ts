@@ -2,26 +2,15 @@ import { Given, When, Then } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
 import { expect } from "playwright/test";
 import type { VoicemailWorld } from "../support/world.ts";
-import { eventually } from "../support/poll.ts";
 import { makeWav } from "../support/wav.ts";
 import { openPage } from "../support/browser.ts";
+import { uploadOk, waitForStatus } from "../support/voicemails.ts";
 
 const row = (world: VoicemailWorld) => world.page!.locator(`[data-id="${world.vars.id}"]`);
 
 async function processSilence(world: VoicemailWorld) {
-  const res = await world.send("POST", "/api/voicemails", {
-    body: new Uint8Array(makeWav(4, 16000, 0)),
-    headers: { "content-type": "audio/wav" },
-  });
-  assert.equal(res.status, 201);
-  world.createdIds.push(res.json.id);
-  world.vars.id = res.json.id;
-  world.vars.v = await eventually(`voicemail ${res.json.id} to be done`, 180, async () => {
-    const list = await world.request("GET", "/api/voicemails");
-    const v = (list.json.voicemails as any[]).find((x) => x.id === res.json.id);
-    if (v?.status === "failed") throw new Error(`failed: ${v.error}`);
-    return v?.status === "done" ? v : undefined;
-  });
+  await uploadOk(world, makeWav(4, 16000, 0));
+  await waitForStatus(world, "done", 180);
 }
 
 Given("{int} seconds of silence has been processed", async function (this: VoicemailWorld, _s: number) {

@@ -10,38 +10,42 @@ export const json = (data: unknown, status = 200) =>
 
 const notFound = () => json({ error: "not found" }, 404);
 
+type Route = {
+  method: string;
+  path: RegExp; // a capture group, if any, is the voicemail id
+  handle: (request: Request, env: Env, id: string, url: URL) => Promise<Response> | Response;
+};
+
+const ID = "([^/]+)";
+const ROUTES: Route[] = [
+  { method: "GET", path: /^\/api\/health$/, handle: () => json({ ok: true }) },
+  { method: "GET", path: /^\/api\/voicemails$/, handle: async (_r, env) => json({ voicemails: await listVoicemails(env.DB) }) },
+  { method: "POST", path: /^\/api\/voicemails$/, handle: (request, env) => createVoicemail(request, env) },
+  { method: "DELETE", path: new RegExp(`^/api/voicemails/${ID}$`), handle: (_r, env, id) => removeVoicemail(env, id) },
+  { method: "GET", path: new RegExp(`^/api/voicemails/${ID}/audio$`), handle: (request, env, id) => streamAudio(request, env, id) },
+  { method: "GET", path: new RegExp(`^/api/voicemails/${ID}/transcript$`), handle: (_r, env, id) => serveObject(env, transcriptKey(id), "text/plain; charset=utf-8") },
+  { method: "GET", path: new RegExp(`^/api/voicemails/${ID}/summary$`), handle: (_r, env, id) => serveObject(env, summaryKey(id), "application/json") },
+  { method: "POST", path: new RegExp(`^/api/voicemails/${ID}/retry$`), handle: (_r, env, id, url) => retry(env, id, url.searchParams.get("from")) },
+];
+
 /** Routes under /api/. Auth has already been checked. */
 export async function handleApi(request: Request, env: Env, url: URL): Promise<Response> {
-  const parts = url.pathname.split("/").filter(Boolean); // ["api", ...]
-  const method = request.method;
-
-  if (parts.length === 2 && parts[1] === "health" && method === "GET") return json({ ok: true });
-
-  if (parts[1] !== "voicemails") return notFound();
-
-  if (parts.length === 2) {
-    if (method === "GET") return json({ voicemails: await listVoicemails(env.DB) });
-    if (method === "POST") return createVoicemail(request, env);
-    return notFound();
+  for (const route of ROUTES) {
+    const match = route.method === request.method && route.path.exec(url.pathname);
+    if (!match) continue;
+    const id = match[1] ?? "";
+    if (match[1] !== undefined && !isValidId(id)) return notFound();
+    return route.handle(request, env, id, url);
   }
-
-  const id = parts[2];
-  if (!isValidId(id)) return notFound();
-
-  if (parts.length === 3 && method === "DELETE") return removeVoicemail(env, id);
-  if (parts.length === 4 && parts[3] === "retry" && method === "POST") return retry(env, id, url.searchParams.get("from"));
-  if (parts.length === 4 && parts[3] === "audio" && method === "GET") return streamAudio(request, env, id);
-  if (parts.length === 4 && parts[3] === "transcript" && method === "GET") return getTranscript(env, id);
-  if (parts.length === 4 && parts[3] === "summary" && method === "GET") return getSummary(env, id);
   return notFound();
 }
 
 async function createVoicemail(request: Request, env: Env): Promise<Response> {
-  const declared = Number(request.headers.get("content-length") ?? 0);
-  if (declared > MAX_UPLOAD_BYTES) return json({ error: "recording is larger than 30 MB" }, 413);
-
+  const tooLarge = () => json({ error: "recording is larger than 30 MB" }, 413);
+  // Check the declared size first so an oversized upload isn't read into memory.
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_UPLOAD_BYTES) return tooLarge();
   const body = await request.arrayBuffer();
-  if (body.byteLength > MAX_UPLOAD_BYTES) return json({ error: "recording is larger than 30 MB" }, 413);
+  if (body.byteLength > MAX_UPLOAD_BYTES) return tooLarge();
 
   const wav = parseWav(body);
   if (!wav) return json({ error: "expected a PCM WAV recording" }, 400);
@@ -87,10 +91,11 @@ async function streamAudio(request: Request, env: Env, id: string): Promise<Resp
   headers.set("accept-ranges", "bytes");
   headers.set("cache-control", "private, max-age=3600");
 
+  // R2 has already parsed the Range header; turn its answer into a Content-Range.
   const range = object.range as { offset?: number; length?: number; suffix?: number } | undefined;
   if (request.headers.has("range") && range) {
-    const length = range.suffix ?? range.length ?? object.size - (range.offset ?? 0);
     const offset = range.suffix !== undefined ? object.size - range.suffix : (range.offset ?? 0);
+    const length = range.suffix ?? range.length ?? object.size - offset;
     headers.set("content-range", `bytes ${offset}-${offset + length - 1}/${object.size}`);
     headers.set("content-length", String(length));
     return new Response(object.body, { status: 206, headers });
@@ -99,16 +104,10 @@ async function streamAudio(request: Request, env: Env, id: string): Promise<Resp
   return new Response(object.body, { headers });
 }
 
-async function getTranscript(env: Env, id: string): Promise<Response> {
-  const object = await env.BUCKET.get(transcriptKey(id));
+async function serveObject(env: Env, key: string, contentType: string): Promise<Response> {
+  const object = await env.BUCKET.get(key);
   if (!object) return notFound();
-  return new Response(object.body, { headers: { "content-type": "text/plain; charset=utf-8" } });
-}
-
-async function getSummary(env: Env, id: string): Promise<Response> {
-  const object = await env.BUCKET.get(summaryKey(id));
-  if (!object) return notFound();
-  return new Response(object.body, { headers: { "content-type": "application/json" } });
+  return new Response(object.body, { headers: { "content-type": contentType } });
 }
 
 /**

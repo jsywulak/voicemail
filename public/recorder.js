@@ -15,7 +15,9 @@ async function startRecording() {
   if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) {
     return showMicError("This browser can't record audio. Use Chrome on Android.");
   }
+  $("record").disabled = true; // no double-starts while the microphone spins up
   let stream;
+  let ctx;
   try {
     stream = await navigator.mediaDevices.getUserMedia({
       audio: {
@@ -26,36 +28,43 @@ async function startRecording() {
         autoGainControl: false,
       },
     });
+
+    // Ask the browser to resample to 16 kHz itself; fall back to the device rate.
+    let source;
+    try {
+      ctx = new AudioContext({ sampleRate: TARGET_RATE });
+      source = ctx.createMediaStreamSource(stream);
+    } catch {
+      await ctx?.close();
+      ctx = new AudioContext();
+      source = ctx.createMediaStreamSource(stream);
+    }
+    await ctx.audioWorklet.addModule("/wav-recorder-worklet.js");
+    const node = new AudioWorkletNode(ctx, "wav-recorder");
+    const chunks = [];
+    node.port.onmessage = ({ data }) => {
+      chunks.push(data);
+      showLevel(data);
+    };
+    source.connect(node);
+    if (ctx.state === "suspended") await ctx.resume();
+
+    session = { stream, ctx, chunks, startedAt: Date.now() };
+    session.tick = setInterval(updateTimer, 250);
+    setMode("recording");
+    // Best effort, and not worth delaying the Stop button for.
+    keepScreenOn().then((lock) => (session ? (session.wakeLock = lock) : lock?.release()));
   } catch (err) {
-    return showMicError(
-      err.name === "NotAllowedError"
+    stream?.getTracks().forEach((t) => t.stop());
+    ctx?.close().catch(() => {});
+    showMicError(
+      err?.name === "NotAllowedError"
         ? "Microphone access was blocked. Allow it in the browser's site settings, then try again."
-        : `Couldn't start the microphone (${err.name}).`,
+        : `Couldn't start recording (${err?.message || err?.name || err}). Please try again.`,
     );
+  } finally {
+    $("record").disabled = false;
   }
-
-  // Ask the browser to resample to 16 kHz itself; fall back to the device rate.
-  let ctx;
-  let source;
-  try {
-    ctx = new AudioContext({ sampleRate: TARGET_RATE });
-    source = ctx.createMediaStreamSource(stream);
-  } catch {
-    ctx = new AudioContext();
-    source = ctx.createMediaStreamSource(stream);
-  }
-  await ctx.audioWorklet.addModule("/wav-recorder-worklet.js");
-  const node = new AudioWorkletNode(ctx, "wav-recorder");
-  const chunks = [];
-  node.port.onmessage = ({ data }) => {
-    chunks.push(data);
-    showLevel(data);
-  };
-  source.connect(node);
-
-  session = { stream, ctx, chunks, startedAt: Date.now(), wakeLock: await keepScreenOn() };
-  session.tick = setInterval(updateTimer, 250);
-  setMode("recording");
 }
 
 async function stopRecording() {
