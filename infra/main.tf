@@ -18,6 +18,9 @@ resource "cloudflare_r2_bucket" "voicemail" {
 resource "cloudflare_d1_database" "voicemail" {
   account_id = var.account_id
   name       = "voicemail"
+  # Set explicitly to match the server default; leaving it unset makes every
+  # plan show a spurious in-place update.
+  read_replication = { mode = "disabled" }
 }
 
 resource "cloudflare_queue" "audio" {

@@ -1,5 +1,6 @@
 import { handleApi, json } from "./api";
 import { handleLogin, handleLogout, isAuthenticated, isPublicPath } from "./auth";
+import { handleBatch } from "./queue";
 
 export default {
   async fetch(request, env): Promise<Response> {
@@ -19,9 +20,7 @@ export default {
     return env.ASSETS.fetch(request);
   },
 
-  async queue(batch): Promise<void> {
-    // Pipeline stages are implemented in later slices; no notification rules exist yet.
-    console.warn(`unhandled batch from ${batch.queue}`);
-    batch.retryAll({ delaySeconds: 60 });
+  async queue(batch, env): Promise<void> {
+    await handleBatch(batch as MessageBatch<any>, env);
   },
 } satisfies ExportedHandler<Env>;
