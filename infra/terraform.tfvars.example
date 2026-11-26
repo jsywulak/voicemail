@@ -1,0 +1,6 @@
+# cp terraform.tfvars.example terraform.tfvars   (gitignored)
+account_id        = "ff98..."          # npx wrangler whoami
+workers_subdomain = "your-subdomain"   # the <sub> in <name>.<sub>.workers.dev (e.g. "jsywulak")
+
+# Turn pipeline stages on as they're built: [] → ["audio"] → ["audio", "transcripts"]
+pipeline_stages = []

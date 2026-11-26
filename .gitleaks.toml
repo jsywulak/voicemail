@@ -1,0 +1,41 @@
+# Secret scanning for this repo. Used by the pre-commit hook (scripts/install-hooks.sh)
+# and `npm run secrets:scan`. Builds on gitleaks' built-in rules.
+title = "voicemail"
+
+[extend]
+useDefault = true
+
+# The app's login and session secrets assigned a real value, e.g. in a pasted
+# .env or .dev.vars. Empty values and <placeholders> are ignored.
+[[rules]]
+id = "voicemail-app-secret"
+description = "Voicemail login or session secret with a value"
+regex = '''(?i)\b(?:AUTH_PASSWORD|APP_PASSWORD|AUTH_USERNAME|APP_USERNAME|SESSION_SECRET)[ \t]*=[ \t]*['"]?([^\s'"<>]{4,})'''
+secretGroup = 1
+keywords = ["auth_password", "app_password", "auth_username", "app_username", "session_secret"]
+
+# A Cloudflare API token assigned to the usual environment variable names.
+[[rules]]
+id = "cloudflare-api-token-assignment"
+description = "Cloudflare API token assigned to an env var"
+regex = '''(?i)\b(?:CLOUDFLARE_API_TOKEN|CF_API_TOKEN)[ \t]*=[ \t]*['"]?([A-Za-z0-9_-]{30,})'''
+secretGroup = 1
+keywords = ["cloudflare_api_token", "cf_api_token"]
+
+# Files that hold secrets and must never be committed (they are also gitignored;
+# this catches `git add -f` and gitignore mistakes).
+[[rules]]
+id = "voicemail-secret-file"
+description = "File that holds secrets"
+path = '''(?:^|/)(?:\.env|\.dev\.vars|terraform\.tfvars|[^/]*\.tfstate(?:\.backup)?|\.cloudflare-token)$'''
+
+[[allowlists]]
+description = "Dependencies and generated files"
+paths = [
+  '''(?:^|/)node_modules/''',
+  '''(?:^|/)\.terraform/''',
+  '''(?:^|/)\.wrangler/''',
+  '''(?:^|/)reports/''',
+  '''(?:^|/)package-lock\.json$''',
+  '''(?:^|/)worker-configuration\.d\.ts$''',
+]

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voicemail · Sign in</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="login">
+  <main>
+    <h1>Voicemail</h1>
+    <form method="post" action="/login">
+      <p id="error" class="error" role="alert" hidden></p>
+      <label>Username <input name="username" autocomplete="username" autocapitalize="none" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <input type="hidden" name="next" id="next">
+      <button type="submit">Sign in</button>
+    </form>
+  </main>
+  <script>
+    const q = new URLSearchParams(location.search);
+    document.getElementById("next").value = q.get("next") || "/";
+    const messages = { invalid: "Wrong username or password.", rate: "Too many attempts. Wait a minute and try again." };
+    const err = document.getElementById("error");
+    if (messages[q.get("error")]) { err.textContent = messages[q.get("error")]; err.hidden = false; }
+  </script>
+</body>
+</html>

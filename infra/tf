@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Run terraform with the Cloudflare API token from infra/.cloudflare-token,
+# without exporting it to your shell (where it would override `wrangler login`).
+set -euo pipefail
+cd "$(dirname "$0")"
+[[ -s .cloudflare-token ]] || { echo "Put your Cloudflare API token in infra/.cloudflare-token (see README §1c)" >&2; exit 1; }
+CLOUDFLARE_API_TOKEN="$(tr -d '[:space:]' < .cloudflare-token)" exec terraform "$@"

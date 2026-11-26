@@ -1,0 +1,10 @@
+node_modules/
+.wrangler/
+.env
+reports/
+infra/.terraform/
+infra/terraform.tfvars
+infra/*.tfstate
+infra/*.tfstate.*
+.dev.vars
+infra/.cloudflare-token
