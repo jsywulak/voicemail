@@ -1,5 +1,6 @@
 import { World, setWorldConstructor, type IWorldOptions } from "@cucumber/cucumber";
 import { existsSync } from "node:fs";
+import { login, readSession } from "./session.ts";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
 
@@ -18,25 +19,9 @@ export interface RequestOptions {
 
 let session: Promise<string> | undefined;
 
-/**
- * Sign in once per test run through the real login form (which is rate
- * limited to 10 attempts per minute) and share the cookie across scenarios.
- */
+/** Reuse the cookie from the pre-run login (scripts/cucumber.sh), else sign in once per worker. */
 function sharedSession(baseUrl: string): Promise<string> {
-  session ??= (async () => {
-    const { APP_USERNAME: username, APP_PASSWORD: password } = process.env;
-    if (!username || !password) throw new Error("APP_USERNAME / APP_PASSWORD are not set (see .env.example)");
-    const res = await fetch(baseUrl + "/login", {
-      method: "POST",
-      redirect: "manual",
-      body: new URLSearchParams({ username, password, next: "/" }),
-    });
-    const cookie = res.headers.get("set-cookie")?.split(";")[0];
-    if (!cookie?.startsWith("vm_session=")) {
-      throw new Error(`Test login failed: ${res.status} ${res.headers.get("location") ?? ""}`);
-    }
-    return cookie;
-  })();
+  session ??= Promise.resolve(readSession(baseUrl) ?? login(baseUrl));
   return session;
 }
 

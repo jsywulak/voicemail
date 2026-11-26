@@ -18,6 +18,6 @@ if ! npm run --silent test:gate; then
 fi
 
 echo "▶ non-blocking: @llm and @wip scenarios"
-NODE_OPTIONS='--import tsx' npx cucumber-js --tags '@llm or @wip' || \
+bash scripts/cucumber.sh --tags '@llm or @wip' || \
   echo "⚠ @llm/@wip scenarios failed (release kept; see reports/cucumber.html)"
 echo "✓ release complete"

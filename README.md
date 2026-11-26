@@ -89,7 +89,7 @@ Run `infra/tf apply` after changing it. There's deliberately no rule for `summar
 
 ## Testing
 
-Integration tests are written in Gherkin (`features/*.feature`) and run with [Cucumber.js](https://github.com/cucumber/cucumber-js) against the deployed Worker (`BASE_URL` in `.env`). The suite signs in once per run through the real login form. R2 event notifications don't fire in local `wrangler dev`, so the tests need the real thing. Every scenario deletes the voicemails it created.
+Integration tests are written in Gherkin (`features/*.feature`) and run with [Cucumber.js](https://github.com/cucumber/cucumber-js) against the deployed Worker (`BASE_URL` in `.env`). Scenarios run 4 at a time; the suite signs in once per run through the real login form and the workers share that session. R2 event notifications don't fire in local `wrangler dev`, so the tests need the real thing. Every scenario deletes the voicemails it created.
 
 ```sh
 npm test               # everything

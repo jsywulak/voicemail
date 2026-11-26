@@ -27,7 +27,7 @@ keywords = ["cloudflare_api_token", "cf_api_token"]
 [[rules]]
 id = "voicemail-secret-file"
 description = "File that holds secrets"
-path = '''(?:^|/)(?:\.env|\.dev\.vars|terraform\.tfvars|[^/]*\.tfstate(?:\.backup)?|\.cloudflare-token)$'''
+path = '''(?:^|/)(?:\.env|\.dev\.vars|terraform\.tfvars|[^/]*\.tfstate(?:\.backup)?|\.cloudflare-token|\.test-session)$'''
 
 [[allowlists]]
 description = "Dependencies and generated files"

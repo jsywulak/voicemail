@@ -8,3 +8,4 @@ infra/*.tfstate
 infra/*.tfstate.*
 .dev.vars
 infra/.cloudflare-token
+.test-session
