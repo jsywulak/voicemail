@@ -46,3 +46,18 @@ button:disabled { opacity: 0.5; }
 .transcript { white-space: pre-wrap; }
 .actions { display: flex; gap: 8px; justify-content: flex-end; }
 [hidden] { display: none !important; }
+
+/* ── Recorder ──────────────────────────────────────────────── */
+body.recorder main { max-width: 480px; margin: 0 auto; }
+.hint, .muted { color: var(--muted); }
+.panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; text-align: center; }
+.timer { font-size: 3rem; font-variant-numeric: tabular-nums; margin-bottom: 12px; }
+.meter { height: 10px; background: var(--border); border-radius: 5px; overflow: hidden; margin-bottom: 20px; }
+.meter > div { height: 100%; width: 0; background: var(--ok); transition: width 80ms linear; }
+.meter > div.hot { background: var(--danger); }
+button.big { width: 100%; font-size: 1.4rem; padding: 22px; border-radius: 14px; }
+#preview { width: 100%; margin-bottom: 16px; }
+.row { display: flex; gap: 10px; align-items: center; }
+.row > * { flex: 1; text-align: center; }
+.upload-status { min-height: 1.4em; }
+.upload-status.ok { color: var(--ok); font-weight: 600; }

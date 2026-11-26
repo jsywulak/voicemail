@@ -1,5 +1,46 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Voicemail</title></head>
-<body><h1>Voicemail recorder</h1><p>Coming soon.</p></body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2563eb">
+  <title>Record voicemail</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="recorder">
+  <header class="topbar">
+    <h1>Record</h1>
+    <nav>
+      <a href="/list" class="button-link">Voicemails</a>
+      <form method="post" action="/logout"><button type="submit" class="secondary">Sign out</button></form>
+    </nav>
+  </header>
+  <main>
+    <p class="hint">Play the voicemail on speaker, hold the phone close to the speaker, then press Record.</p>
+
+    <section id="record-panel" class="panel">
+      <div id="timer" class="timer" aria-live="off">0:00</div>
+      <div class="meter" aria-hidden="true"><div id="level"></div></div>
+      <button type="button" id="record" class="big">Record</button>
+      <button type="button" id="stop" class="big danger" hidden>Stop</button>
+      <p id="cap-note" class="muted">Recordings stop automatically after 15 minutes.</p>
+    </section>
+
+    <section id="review-panel" class="panel" hidden>
+      <audio id="preview" controls></audio>
+      <div class="row">
+        <button type="button" id="discard" class="secondary">Discard</button>
+        <button type="button" id="upload" class="big">Upload</button>
+      </div>
+    </section>
+
+    <p id="upload-status" class="upload-status" role="status"></p>
+    <div id="after-upload" class="row" hidden>
+      <a href="/list" class="button-link">See voicemails</a>
+      <button type="button" id="again" class="secondary">Record another</button>
+    </div>
+    <p id="mic-error" class="error" role="alert" hidden></p>
+  </main>
+  <script src="/recorder.js" type="module"></script>
+</body>
 </html>
