@@ -1,4 +1,3 @@
-@wip
 Feature: Uploading and storing recordings
   The recorder page uploads a WAV. The Worker stores it in R2 at
   audio/{id}.wav and creates a D1 row, so it shows up in the list.

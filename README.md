@@ -57,7 +57,7 @@ npm run deploy
 
 ## 4. Set the login
 
-The app has **one shared username and password** for the office. Sessions last 30 days, and login attempts are limited to 5 per minute per IP.
+The app has **one shared username and password** for the office. Sessions last 30 days, and login attempts are limited to 10 per minute per IP.
 
 ```sh
 npx wrangler secret put AUTH_USERNAME           # e.g. office

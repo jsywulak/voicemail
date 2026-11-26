@@ -20,7 +20,7 @@ let session: Promise<string> | undefined;
 
 /**
  * Sign in once per test run through the real login form (which is rate
- * limited to 5 attempts per minute) and share the cookie across scenarios.
+ * limited to 10 attempts per minute) and share the cookie across scenarios.
  */
 function sharedSession(baseUrl: string): Promise<string> {
   session ??= (async () => {

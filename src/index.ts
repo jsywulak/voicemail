@@ -1,7 +1,5 @@
+import { handleApi, json } from "./api";
 import { handleLogin, handleLogout, isAuthenticated, isPublicPath } from "./auth";
-
-const json = (data: unknown, status = 200) =>
-  new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
 
 export default {
   async fetch(request, env): Promise<Response> {
@@ -17,8 +15,7 @@ export default {
       return new Response(null, { status: 302, headers: { location: `/login?next=${next}` } });
     }
 
-    if (pathname === "/api/health" && request.method === "GET") return json({ ok: true });
-    if (pathname.startsWith("/api/")) return json({ error: "not found" }, 404);
+    if (pathname.startsWith("/api/")) return handleApi(request, env, url);
     return env.ASSETS.fetch(request);
   },
 

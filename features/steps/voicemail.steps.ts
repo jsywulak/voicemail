@@ -33,7 +33,7 @@ When("I upload a file that is not a WAV recording", async function (this: Voicem
 });
 
 When("I upload a recording larger than 30 MB", async function (this: VoicemailWorld) {
-  await upload(this, makeWav(16 * 60)); // 16 min ≈ 30.7 MB
+  await upload(this, makeWav(17 * 60)); // 17 min ≈ 32.6 MB (limit is 30 MiB = 31.46 MB)
 });
 
 Then("the response contains the new voicemail's id", function (this: VoicemailWorld) {
