@@ -1,5 +1,6 @@
 import { calendarContext } from "./dates";
 import { getVoicemail, saveSummary, setStatus } from "./db";
+import { failIfForced } from "./errors";
 import { summaryKey, transcriptKey } from "./keys";
 import { normalizeSummary, type Summary } from "./normalize";
 
@@ -83,6 +84,7 @@ export async function summarize(env: Env, id: string): Promise<void> {
 
   const object = await env.BUCKET.get(transcriptKey(id));
   if (!object) throw new Error(`Transcript transcripts/${id}.txt is missing from storage`);
+  failIfForced(object, "summarize");
   const transcript = (await object.text()).trim();
 
   // Fewer than 2 words: nothing worth sending to the model.

@@ -1,4 +1,5 @@
-import { deleteVoicemail, insertVoicemail, listVoicemails, setStatus } from "./db";
+import { deleteVoicemail, getVoicemail, insertVoicemail, listVoicemails, setStatus } from "./db";
+import { FAILABLE_STAGES, type FailableStage } from "./errors";
 import { allKeys, audioKey, isValidId, summaryKey, transcriptKey } from "./keys";
 import { parseWav } from "./wav";
 
@@ -28,6 +29,7 @@ export async function handleApi(request: Request, env: Env, url: URL): Promise<R
   if (!isValidId(id)) return notFound();
 
   if (parts.length === 3 && method === "DELETE") return removeVoicemail(env, id);
+  if (parts.length === 4 && parts[3] === "retry" && method === "POST") return retry(env, id, url.searchParams.get("from"));
   if (parts.length === 4 && parts[3] === "audio" && method === "GET") return streamAudio(request, env, id);
   if (parts.length === 4 && parts[3] === "transcript" && method === "GET") return getTranscript(env, id);
   if (parts.length === 4 && parts[3] === "summary" && method === "GET") return getSummary(env, id);
@@ -44,11 +46,19 @@ async function createVoicemail(request: Request, env: Env): Promise<Response> {
   const wav = parseWav(body);
   if (!wav) return json({ error: "expected a PCM WAV recording" }, 400);
 
+  const failStage = request.headers.get("x-test-fail-stage");
+  if (failStage !== null && !FAILABLE_STAGES.includes(failStage as FailableStage)) {
+    return json({ error: `X-Test-Fail-Stage must be one of: ${FAILABLE_STAGES.join(", ")}` }, 400);
+  }
+
   const id = crypto.randomUUID();
   // Row first, so the transcriber (triggered by the R2 write) always finds it.
   await insertVoicemail(env.DB, id, Math.round(wav.durationSeconds * 100) / 100);
   try {
-    await env.BUCKET.put(audioKey(id), body, { httpMetadata: { contentType: "audio/wav" } });
+    await env.BUCKET.put(audioKey(id), body, {
+      httpMetadata: { contentType: "audio/wav" },
+      customMetadata: failStage ? { failStage } : undefined,
+    });
   } catch (err) {
     await setStatus(env.DB, id, "failed", `Storing the recording failed: ${err}`);
     return json({ error: "storing the recording failed", id }, 500);
@@ -99,4 +109,26 @@ async function getSummary(env: Env, id: string): Promise<Response> {
   const object = await env.BUCKET.get(summaryKey(id));
   if (!object) return notFound();
   return new Response(object.body, { headers: { "content-type": "application/json" } });
+}
+
+/**
+ * Replay a stage by re-writing its input object: the R2 write fires the same
+ * event notification as the original. Re-writing drops any test failure flag.
+ */
+async function retry(env: Env, id: string, from: string | null): Promise<Response> {
+  const stage = from ?? "transcribe";
+  if (stage !== "transcribe" && stage !== "summarize") {
+    return json({ error: 'from must be "transcribe" or "summarize"' }, 400);
+  }
+  if (!(await getVoicemail(env.DB, id))) return notFound();
+
+  const key = stage === "transcribe" ? audioKey(id) : transcriptKey(id);
+  const object = await env.BUCKET.get(key);
+  if (!object) {
+    return json({ error: `can't retry from ${stage}: ${key} doesn't exist` }, 409);
+  }
+  const body = await object.arrayBuffer();
+  await setStatus(env.DB, id, stage === "transcribe" ? "uploaded" : "transcribing");
+  await env.BUCKET.put(key, body, { httpMetadata: object.httpMetadata });
+  return json({ id, retrying: stage }, 202);
 }
