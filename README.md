@@ -20,7 +20,7 @@ both queues ──after 3 retries──▶ vm-dlq ──▶ D1 row marked failed
 | `runs/{id}/{step}/failed/…` (R2) | attempts that failed, with the error |
 | `voicemails` table (D1) | one row per voicemail: status and the latest summary's fields, for the list |
 
-Each run file records how it was produced: `model`, `params` (including whether the JSON schema or the no-schema fallback was used), `prompt`, `input` (for a summary, the transcript version it was built from), `trigger` (`upload`, `retry` or `reprocess`), `worker_version`, `source_commit`, `raw_output` (exactly what the model returned), `output` (what the app uses), `duration_ms` and `error`. Retrying or reprocessing adds a new version and never overwrites an old one. Voicemails from before 2026-12-03 were backfilled by `scripts/backfill-runs.sh`; their files have a `backfill` section saying which fields were reconstructed and which are unknown.
+Each run file records how it was produced: `model`, `params` (summaries from before 2026-12-03 were made with a JSON schema; later ones without), `prompt`, `input` (for a summary, the transcript version it was built from), `trigger` (`upload`, `retry` or `reprocess`), `worker_version`, `source_commit`, `raw_output` (exactly what the model returned), `output` (what the app uses), `duration_ms` and `error`. Retrying or reprocessing adds a new version and never overwrites an old one. Voicemails from before 2026-12-03 were backfilled by `scripts/backfill-runs.sh`; their files have a `backfill` section saying which fields were reconstructed and which are unknown.
 
 To see a voicemail's versions, sign in and open `/api/voicemails/{id}/runs`, or fetch one file with `npx wrangler r2 object get voicemail/runs/{id}/summarize/latest.json --remote --pipe`.
 
@@ -143,12 +143,12 @@ Usage is shown in the dashboard under **Workers AI** and **R2**.
 
 ## Changing the model
 
-The summarizer model is the `LLM_MODEL` variable in `wrangler.jsonc` (currently `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, which supports JSON-schema output). To try another:
+The summarizer model is the `LLM_MODEL` variable in `wrangler.jsonc` (currently `@cf/meta/llama-3.3-70b-instruct-fp8-fast`). The prompt asks for a JSON object and the summarizer reads it leniently; it deliberately doesn't use Workers AI's JSON-schema mode, because with it this model left out caller names almost every time. To try another:
 1. Change `LLM_MODEL` and run `npm run release`.
 2. Run `npm test -- --tags @llm` a few times. The `@llm` scenarios check every field against the test recordings.
 3. If accuracy drops, roll back (below).
 
-Pick a model listed under [JSON mode](https://developers.cloudflare.com/workers-ai/features/json-mode/). Otherwise the summarizer falls back to plain prompting, which is less reliable.
+Pick a model that reliably answers with a single JSON object when asked. A reply with no JSON object in it fails the summary, which is retried and then marked failed.
 
 ## Testing
 

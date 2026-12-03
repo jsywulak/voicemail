@@ -17,25 +17,13 @@ const NO_SPEECH: Summary = {
 const SYSTEM_PROMPT = `You extract details from office voicemail transcripts. Reply with a single JSON object and nothing else.
 
 Fields:
+- name_quote: the exact words from the transcript where the caller says who they are (e.g. "hi my name is dana whitfield from acme plumbing"), copied word for word. null if they never say their name.
 - caller_name: the caller's name exactly as they said it. If they state their company, append it after a comma, e.g. "Dana Whitfield, Acme Plumbing". null if they don't say their name. Never guess or invent a name.
 - callback_number: the phone number they want a call back on, exactly as spoken, formatted like 555-123-4567. Add an extension as " x204". null if no complete number is given. Never invent, guess or complete digits: if the number is cut off or incomplete, use null.
 - date: a specific date the caller mentions (an appointment, visit or deadline) as YYYY-MM-DD, taken from the calendar provided. "Tomorrow" and weekday names must be looked up in that calendar. null if no specific day is mentioned (e.g. "later this week", "soon").
 - time: a specific time the caller mentions, as HH:MM in 24-hour time ("3 PM" is "15:00", "10:30 in the morning" is "10:30"). null if none.
 - summary: what the caller wants, in under 20 words. Do not include the caller's name.
 - urgent: true only if the caller says it is urgent, an emergency, time-sensitive, or needs action today. Otherwise false.`;
-
-const SCHEMA = {
-  type: "object",
-  properties: {
-    caller_name: { type: ["string", "null"] },
-    callback_number: { type: ["string", "null"] },
-    date: { type: ["string", "null"] },
-    time: { type: ["string", "null"] },
-    summary: { type: "string" },
-    urgent: { type: "boolean" },
-  },
-  required: ["caller_name", "callback_number", "date", "time", "summary", "urgent"],
-};
 
 /** Pull a JSON object out of a model response that may be an object or a string. */
 function parseModelOutput(response: unknown): Record<string, unknown> {
@@ -65,24 +53,14 @@ async function askModel(env: Env, transcript: string, createdAt: string): Promis
     },
   ];
   const model = env.LLM_MODEL as Parameters<Ai["run"]>[0];
-  const settings = { temperature: 0, max_tokens: 400 };
-  const schemaParams = { ...settings, response_format: { type: "json_schema", json_schema: SCHEMA } };
-  try {
-    const result: any = await env.AI.run(model, { messages, ...schemaParams } as any);
-    return { raw: result?.response, parsed: parseModelOutput(result?.response), params: schemaParams, notes: [] };
-  } catch (err) {
-    // JSON mode isn't guaranteed ("JSON Mode couldn't be met"); retry once with
-    // the prompt alone and parse leniently.
-    const reason = `JSON mode failed (${err instanceof Error ? err.message : err}); retried without response_format`;
-    console.warn(reason);
-    const result: any = await env.AI.run(model, { messages, ...settings } as any);
-    return {
-      raw: result?.response,
-      parsed: parseModelOutput(result?.response),
-      params: { ...settings, response_format: null },
-      notes: [reason],
-    };
-  }
+  // No response_format: with a JSON schema this model almost always returned null names
+  // (0 of 10 real voicemails, vs 8 of 10 without it, 2026-12-02). The prompt asks for
+  // JSON and parseModelOutput reads it leniently. name_quote comes first so the model
+  // finds where the caller introduced themselves before naming them; it's kept in the
+  // run file's raw_output but isn't one of the app's fields.
+  const params = { temperature: 0, max_tokens: 400, response_format: null };
+  const result: any = await env.AI.run(model, { messages, temperature: params.temperature, max_tokens: params.max_tokens } as any);
+  return { raw: result?.response, parsed: parseModelOutput(result?.response), params, notes: [] };
 }
 
 /** Stage 3: a transcribe run → LLM → a summarize run + D1 row (done). */

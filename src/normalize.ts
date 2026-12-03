@@ -54,7 +54,8 @@ const words = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9
 /** Keep the caller name only if every meaningful word in it was actually said. */
 export function normalizeName(raw: unknown, transcript: string): string | null {
   if (typeof raw !== "string") return null;
-  const name = raw.trim().replace(/\s+/g, " ");
+  // The model sometimes fills an unstated company with the word null ("Kenika, null").
+  const name = raw.trim().replace(/\s+/g, " ").replace(/,\s*(null|none|unknown|n\/a)$/i, "");
   if (!name || /^(unknown|none|null|n\/a|caller)$/i.test(name)) return null;
   const heard = new Set(words(transcript).map((w) => w.replace(/'s$/, "")));
   const meaningful = words(name).map((w) => w.replace(/'s$/, "")).filter((w) => !NAME_FILLER.has(w));

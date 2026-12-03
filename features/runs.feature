@@ -1,4 +1,3 @@
-@wip
 Feature: Every model output is kept as a version
   Each transcription and summary is saved as a run file under
   runs/{id}/{step}/, with the metadata needed to explain how it was produced
