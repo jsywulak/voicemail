@@ -15,7 +15,7 @@ variable "worker_name" {
 }
 
 variable "pipeline_stages" {
-  description = "Which R2 event notification rules are on. Enabled one at a time while building: audio (transcriber), transcripts (summarizer)."
+  description = "Which R2 event notification rules are on: audio (starts the transcriber). transcripts is legacy: the transcriber now messages the summarizer directly, so remove it once the runs/ release is confirmed."
   type        = set(string)
   default     = []
   validation {

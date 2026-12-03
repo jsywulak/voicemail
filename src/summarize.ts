@@ -1,8 +1,9 @@
 import { calendarContext } from "./dates";
 import { getVoicemail, saveSummary, setStatus } from "./db";
 import { failIfForced } from "./errors";
-import { summaryKey, transcriptKey } from "./keys";
 import { normalizeSummary, type Summary } from "./normalize";
+import type { StepMessage } from "./queue";
+import { newRun, readLatest, readRunOutput, saveFailedRun, saveRun } from "./runs";
 
 const NO_SPEECH: Summary = {
   caller_name: null,
@@ -47,7 +48,15 @@ function parseModelOutput(response: unknown): Record<string, unknown> {
   throw new Error(`Model returned no JSON object: ${String(response).slice(0, 200)}`);
 }
 
-async function askModel(env: Env, transcript: string, createdAt: string): Promise<Record<string, unknown>> {
+/** What the model returned, and how it was asked (recorded in the summarize run). */
+interface ModelAnswer {
+  raw: unknown; // the model's response before parsing
+  parsed: Record<string, unknown>;
+  params: Record<string, unknown>;
+  notes: string[];
+}
+
+async function askModel(env: Env, transcript: string, createdAt: string): Promise<ModelAnswer> {
   const messages = [
     { role: "system", content: SYSTEM_PROMPT },
     {
@@ -56,25 +65,29 @@ async function askModel(env: Env, transcript: string, createdAt: string): Promis
     },
   ];
   const model = env.LLM_MODEL as Parameters<Ai["run"]>[0];
+  const settings = { temperature: 0, max_tokens: 400 };
+  const schemaParams = { ...settings, response_format: { type: "json_schema", json_schema: SCHEMA } };
   try {
-    const result: any = await env.AI.run(model, {
-      messages,
-      response_format: { type: "json_schema", json_schema: SCHEMA },
-      temperature: 0,
-      max_tokens: 400,
-    } as any);
-    return parseModelOutput(result?.response);
+    const result: any = await env.AI.run(model, { messages, ...schemaParams } as any);
+    return { raw: result?.response, parsed: parseModelOutput(result?.response), params: schemaParams, notes: [] };
   } catch (err) {
     // JSON mode isn't guaranteed ("JSON Mode couldn't be met"); retry once with
     // the prompt alone and parse leniently.
-    console.warn(`JSON mode failed (${err instanceof Error ? err.message : err}); retrying without schema`);
-    const result: any = await env.AI.run(model, { messages, temperature: 0, max_tokens: 400 } as any);
-    return parseModelOutput(result?.response);
+    const reason = `JSON mode failed (${err instanceof Error ? err.message : err}); retried without response_format`;
+    console.warn(reason);
+    const result: any = await env.AI.run(model, { messages, ...settings } as any);
+    return {
+      raw: result?.response,
+      parsed: parseModelOutput(result?.response),
+      params: { ...settings, response_format: null },
+      notes: [reason],
+    };
   }
 }
 
-/** Stage 3: transcripts/{id}.txt → LLM → summaries/{id}.json + D1 row (done). */
-export async function summarize(env: Env, id: string): Promise<void> {
+/** Stage 3: a transcribe run → LLM → a summarize run + D1 row (done). */
+export async function summarize(env: Env, msg: StepMessage): Promise<void> {
+  const { id } = msg;
   const row = await getVoicemail(env.DB, id);
   if (!row) {
     console.warn(`summarize: voicemail ${id} no longer exists; skipping`);
@@ -82,21 +95,39 @@ export async function summarize(env: Env, id: string): Promise<void> {
   }
   await setStatus(env.DB, id, "summarizing");
 
-  const object = await env.BUCKET.get(transcriptKey(id));
-  if (!object) throw new Error(`Transcript transcripts/${id}.txt is missing from storage`);
-  failIfForced(object, "summarize");
-  const transcript = (await object.text()).trim();
+  const run = newRun(env, id, "summarize", msg.trigger, msg.input ?? null);
+  try {
+    failIfForced(msg.failStage, "summarize");
+    run.input ??= (await readLatest(env, id, "transcribe"))?.key ?? null;
+    if (!run.input) throw new Error(`Voicemail ${id} has no transcript to summarize`);
+    const output = await readRunOutput(env, run.input);
+    if (typeof output !== "string") throw new Error(`Transcript ${run.input} is missing from storage`);
+    const transcript = output.trim();
 
-  // Fewer than 2 words: nothing worth sending to the model.
-  const summary =
-    transcript.split(/\s+/).filter(Boolean).length < 2
-      ? NO_SPEECH
-      : normalizeSummary(await askModel(env, transcript, row.created_at), transcript);
+    let summary: Summary;
+    if (transcript.split(/\s+/).filter(Boolean).length < 2) {
+      // Fewer than 2 words: nothing worth sending to the model.
+      run.model = "none";
+      summary = NO_SPEECH;
+    } else {
+      run.model = env.LLM_MODEL;
+      run.prompt = SYSTEM_PROMPT;
+      const started = Date.now();
+      const answer = await askModel(env, transcript, row.created_at);
+      run.duration_ms = Date.now() - started;
+      run.params = answer.params;
+      run.raw_output = answer.raw;
+      run.notes.push(...answer.notes);
+      summary = normalizeSummary(answer.parsed, transcript);
+    }
+    run.output = summary;
 
-  if (!(await getVoicemail(env.DB, id))) return; // deleted meanwhile
-  await env.BUCKET.put(summaryKey(id), JSON.stringify(summary, null, 2), {
-    httpMetadata: { contentType: "application/json" },
-  });
-  await saveSummary(env.DB, id, summary);
-  console.log(`summarize: ${id} → ${JSON.stringify(summary)}`);
+    if (!(await getVoicemail(env.DB, id))) return; // deleted meanwhile
+    const key = await saveRun(env, run);
+    await saveSummary(env.DB, id, summary);
+    console.log(`summarize: ${id} → ${key} ${JSON.stringify(summary)}`);
+  } catch (err) {
+    await saveFailedRun(env, run, err);
+    throw err;
+  }
 }

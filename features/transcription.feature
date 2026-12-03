@@ -1,8 +1,8 @@
 Feature: Transcribing recordings
   When a recording lands in R2 at audio/{id}.wav, an R2 event notification
   puts a message on the vm-audio queue. The transcriber runs Whisper
-  (large-v3-turbo, English, voice activity detection on) and writes
-  transcripts/{id}.txt.
+  (large-v3-turbo, English, voice activity detection on), saves a transcribe
+  run under runs/{id}/transcribe/ and hands over to the summarizer.
 
   Background:
     Given I am signed in

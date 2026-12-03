@@ -27,7 +27,7 @@ Then("its summary file matches the list entry", async function (this: VoicemailW
   const file = res.json;
   const v = this.vars.v;
   for (const field of ["caller_name", "callback_number", "date", "time", "summary", "urgent"]) {
-    assert.ok(field in file, `summaries/${this.vars.id}.json lacks ${field}`);
+    assert.ok(field in file, `the summary of ${this.vars.id} lacks ${field}`);
     assert.deepEqual(file[field], v[field], `${field}: file ${JSON.stringify(file[field])} vs D1 ${JSON.stringify(v[field])}`);
   }
 });

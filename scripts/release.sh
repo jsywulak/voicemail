@@ -8,7 +8,10 @@ npm run --silent typecheck
 echo "▶ applying D1 migrations"
 npx wrangler d1 migrations apply DB --remote
 echo "▶ deploying"
-npx wrangler deploy
+# Recorded in every run file as source_commit; "-dirty" means uncommitted changes were deployed.
+commit=$(git rev-parse --short HEAD)
+git diff --quiet HEAD || commit="$commit-dirty"
+npx wrangler deploy --var "GIT_COMMIT:$commit"
 
 echo "▶ gating suite (not @wip, not @llm)"
 if ! npm run --silent test:gate; then

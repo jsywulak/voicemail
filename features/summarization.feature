@@ -1,6 +1,6 @@
 Feature: Summarizing transcripts
-  When transcripts/{id}.txt lands in R2, an event on the vm-transcripts queue
-  runs the summarizer. It writes summaries/{id}.json and fills in the D1 row,
+  The transcriber sends the summarizer a message on the vm-transcripts queue.
+  It saves a summarize run under runs/{id}/summarize/ and fills in the D1 row,
   which moves to "done".
 
   Background:

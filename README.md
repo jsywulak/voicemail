@@ -4,10 +4,25 @@ Record office voicemails on a phone (played on speaker). Each one is transcribed
 
 ```
 phone ──POST /api/voicemails (WAV)──▶ Worker ──D1 row(uploaded)──▶ R2 audio/{id}.wav
-R2 audio/*        ──event──▶ queue vm-audio       ──▶ transcriber ──▶ R2 transcripts/{id}.txt
-R2 transcripts/*  ──event──▶ queue vm-transcripts ──▶ summarizer  ──▶ R2 summaries/{id}.json + D1 done
+R2 audio/*  ──event──▶ queue vm-audio ──▶ transcriber ──▶ R2 runs/{id}/transcribe/…
+transcriber ──message──▶ queue vm-transcripts ──▶ summarizer ──▶ R2 runs/{id}/summarize/… + D1 done
 both queues ──after 3 retries──▶ vm-dlq ──▶ D1 row marked failed (error shown in the list)
 ```
+
+### Where things are stored
+
+| Where | What |
+|---|---|
+| `audio/{id}.wav` (R2) | the recording, written once at upload |
+| `runs/{id}/transcribe/{time}-{code}.json` (R2) | every transcript ever made for the voicemail, one file per version |
+| `runs/{id}/summarize/{time}-{code}.json` (R2) | every summary, likewise |
+| `runs/{id}/{step}/latest.json` (R2) | a copy of the newest version: the only one the app uses |
+| `runs/{id}/{step}/failed/…` (R2) | attempts that failed, with the error |
+| `voicemails` table (D1) | one row per voicemail: status and the latest summary's fields, for the list |
+
+Each run file records how it was produced: `model`, `params` (including whether the JSON schema or the no-schema fallback was used), `prompt`, `input` (for a summary, the transcript version it was built from), `trigger` (`upload`, `retry` or `reprocess`), `worker_version`, `source_commit`, `raw_output` (exactly what the model returned), `output` (what the app uses), `duration_ms` and `error`. Retrying or reprocessing adds a new version and never overwrites an old one. Voicemails from before 2026-12-03 were backfilled by `scripts/backfill-runs.sh`; their files have a `backfill` section saying which fields were reconstructed and which are unknown.
+
+To see a voicemail's versions, sign in and open `/api/voicemails/{id}/runs`, or fetch one file with `npx wrangler r2 object get voicemail/runs/{id}/summarize/latest.json --remote --pipe`.
 
 ## Prerequisites
 - A Cloudflare account. The free plan is enough for typical volunteer volume.
@@ -18,8 +33,8 @@ both queues ──after 3 retries──▶ vm-dlq ──▶ D1 row marked failed
 
 | Managed by | What |
 |---|---|
-| **Terraform** (`infra/`) | R2 bucket, the 3 queues, D1 database, R2 event notification rules |
-| **Wrangler** (`wrangler.jsonc`) | Worker code and pages, bindings, queue consumers, D1 migrations, login secrets |
+| **Terraform** (`infra/`) | R2 bucket, the 3 queues, D1 database, R2 event notification rule |
+| **Wrangler** (`wrangler.jsonc`) | Worker code and pages, bindings, queue producers and consumers, D1 migrations, login secrets |
 
 ## 1. One-time manual steps
 
@@ -79,13 +94,13 @@ npm test
 
 ## 5. Turn on the pipeline
 
-The R2 → queue notification rules are controlled by `pipeline_stages` in `infra/terraform.tfvars`:
+The R2 → queue notification rule is controlled by `pipeline_stages` in `infra/terraform.tfvars`:
 
 ```hcl
-pipeline_stages = ["audio", "transcripts"]   # audio/* → vm-audio, transcripts/* → vm-transcripts
+pipeline_stages = ["audio"]   # audio/* → vm-audio (starts the transcriber)
 ```
 
-Run `infra/tf apply` after changing it. There's deliberately no rule for `summaries/`.
+Run `infra/tf apply` after changing it. The summarizer doesn't need a rule: the transcriber sends it a message directly. (`"transcripts"` is a leftover from before run files existed; nothing writes `transcripts/` any more.)
 
 ## Using the app
 
@@ -104,7 +119,7 @@ Recordings stop automatically after 15 minutes. The screen stays on while record
 
 Tap ▶ to play the recording and read the transcript. The page updates itself while voicemails are still processing.
 
-**If one fails**, it shows the reason and a **Retry** button. Retry reuses the transcript if there is one. Nothing is ever silently dropped.
+**If one fails**, it shows the reason and a **Retry** button. Retry reuses the transcript if there is one. Nothing is ever silently dropped, and a retry adds a new version without deleting the old one.
 
 **What the summary fields mean:**
 
@@ -154,6 +169,7 @@ npm test -- --tags @llm   # any cucumber-js options can be passed after --
 | `summarization.feature` | transcript → summary JSON + D1 row |
 | `extraction.feature` (`@llm`) | each summary field against spoken test recordings |
 | `failures.feature` | dead-letter → failed, retry from either stage, silence |
+| `runs.feature` | run files and their metadata, versions kept on retry, failed attempts, delete |
 | `list.feature` | ordering, and the list page in a phone-sized browser |
 | `recorder.feature` | recording through Chrome's fake microphone to a finished summary |
 
@@ -192,13 +208,15 @@ This runs the typecheck, applies D1 migrations, deploys, then runs the gating su
 
 To roll back manually, run `npm run rollback` (pick a version) or use the dashboard's **Deployments** tab.
 
+Don't roll back to a version from before run files (`runs/`, released December 2026). Those versions read `transcripts/` and `summaries/`, which newer voicemails don't have.
+
 ## Something went wrong (runbook)
 
 **A release broke something.** `npm run release` rolls back automatically when the gate fails. To roll back by hand, run `npm run rollback`, or use **Workers & Pages → voicemail → Deployments**.
 
 **Summaries were bad for a while** (for example, after a prompt or model change):
 1. Roll back to the last good version.
-2. Re-run the summarizer for everything since the bad release. The transcripts are kept in R2, so nothing needs re-recording:
+2. Re-run the summarizer for everything since the bad release. The transcripts are kept in R2, so nothing needs re-recording, and the bad summaries stay in `runs/` as earlier versions for comparison:
    ```sh
    npm run reprocess -- --since 2026-11-25T18:00:00Z --from summarize          # dry run: lists what it would retry
    npm run reprocess -- --since 2026-11-25T18:00:00Z --from summarize --yes    # do it
@@ -206,7 +224,8 @@ To roll back manually, run `npm run rollback` (pick a version) or use the dashbo
    Use `--from transcribe` to redo transcription too, and `--status failed` to retry only failed voicemails.
 
 **Voicemails stuck on "uploaded" or "transcribing":**
-- Check that the R2 notification rules exist: `npx wrangler r2 bucket notification list voicemail` should show `audio/` → `vm-audio` and `transcripts/` → `vm-transcripts`. If not, check `pipeline_stages` in `infra/terraform.tfvars` and run `infra/tf apply`.
+- Check that the R2 notification rule exists: `npx wrangler r2 bucket notification list voicemail` should show `audio/` → `vm-audio`. If not, check `pipeline_stages` in `infra/terraform.tfvars` and run `infra/tf apply`.
+- Check `/api/voicemails/{id}/runs` for failed attempts and their errors.
 - Watch the Worker live with `npm run tail`.
 
 **Data was damaged** (rows deleted or overwritten): D1 can restore to any minute in the last 7 days on the free plan (30 on paid):

@@ -9,7 +9,10 @@ export class ForcedFailure extends Error {
   }
 }
 
-/** Throw if this object was uploaded with a request to fail at `stage`. */
-export function failIfForced(object: R2Object, stage: FailableStage): void {
-  if (object.customMetadata?.failStage === stage) throw new ForcedFailure(stage);
+/**
+ * Throw if a test upload asked to fail at `stage`. The flag starts on the uploaded audio
+ * and travels with the pipeline's queue messages; a retry doesn't carry it.
+ */
+export function failIfForced(failStage: string | undefined, stage: FailableStage): void {
+  if (failStage === stage) throw new ForcedFailure(stage);
 }

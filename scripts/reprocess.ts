@@ -47,7 +47,9 @@ if (!opts.yes) {
 
 let failed = 0;
 for (const v of targets) {
-  const res = await call(`/api/voicemails/${v.id}/retry${opts.from ? `?from=${opts.from}` : ""}`, { method: "POST" });
+  // trigger=reprocess labels the new run files, so they can be told apart from Retry clicks.
+  const query = new URLSearchParams({ trigger: "reprocess", ...(opts.from ? { from: opts.from } : {}) });
+  const res = await call(`/api/voicemails/${v.id}/retry?${query}`, { method: "POST" });
   const body = await res.text();
   if (res.status !== 202) failed++;
   console.log(`${res.status === 202 ? "✓" : "✗"} ${v.id} ${res.status} ${body}`);

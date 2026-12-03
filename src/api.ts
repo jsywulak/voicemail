@@ -1,6 +1,8 @@
 import { deleteVoicemail, getVoicemail, insertVoicemail, listVoicemails, setStatus } from "./db";
 import { FAILABLE_STAGES, type FailableStage } from "./errors";
-import { allKeys, audioKey, isValidId, summaryKey, transcriptKey } from "./keys";
+import { allKeys, audioKey, isValidId } from "./keys";
+import type { StepMessage } from "./queue";
+import { deleteRuns, listRuns, readLatest, type Step, type Trigger } from "./runs";
 import { parseWav } from "./wav";
 
 export const MAX_UPLOAD_BYTES = 30 * 1024 * 1024;
@@ -23,9 +25,10 @@ const ROUTES: Route[] = [
   { method: "POST", path: /^\/api\/voicemails$/, handle: (request, env) => createVoicemail(request, env) },
   { method: "DELETE", path: new RegExp(`^/api/voicemails/${ID}$`), handle: (_r, env, id) => removeVoicemail(env, id) },
   { method: "GET", path: new RegExp(`^/api/voicemails/${ID}/audio$`), handle: (request, env, id) => streamAudio(request, env, id) },
-  { method: "GET", path: new RegExp(`^/api/voicemails/${ID}/transcript$`), handle: (_r, env, id) => serveObject(env, transcriptKey(id), "text/plain; charset=utf-8") },
-  { method: "GET", path: new RegExp(`^/api/voicemails/${ID}/summary$`), handle: (_r, env, id) => serveObject(env, summaryKey(id), "application/json") },
-  { method: "POST", path: new RegExp(`^/api/voicemails/${ID}/retry$`), handle: (_r, env, id, url) => retry(env, id, url.searchParams.get("from")) },
+  { method: "GET", path: new RegExp(`^/api/voicemails/${ID}/transcript$`), handle: (_r, env, id) => serveLatest(env, id, "transcribe") },
+  { method: "GET", path: new RegExp(`^/api/voicemails/${ID}/summary$`), handle: (_r, env, id) => serveLatest(env, id, "summarize") },
+  { method: "GET", path: new RegExp(`^/api/voicemails/${ID}/runs$`), handle: async (_r, env, id) => json({ runs: await listRuns(env, id) }) },
+  { method: "POST", path: new RegExp(`^/api/voicemails/${ID}/retry$`), handle: (_r, env, id, url) => retry(env, id, url) },
 ];
 
 /** Routes under /api/. Auth has already been checked. */
@@ -72,7 +75,8 @@ async function createVoicemail(request: Request, env: Env): Promise<Response> {
 
 async function removeVoicemail(env: Env, id: string): Promise<Response> {
   const existed = await deleteVoicemail(env.DB, id);
-  await env.BUCKET.delete(allKeys(id));
+  await env.BUCKET.delete(allKeys(id)); // audio, plus legacy transcripts/ and summaries/ files
+  await deleteRuns(env, id);
   return existed ? new Response(null, { status: 204 }) : notFound();
 }
 
@@ -104,31 +108,42 @@ async function streamAudio(request: Request, env: Env, id: string): Promise<Resp
   return new Response(object.body, { headers });
 }
 
-async function serveObject(env: Env, key: string, contentType: string): Promise<Response> {
-  const object = await env.BUCKET.get(key);
-  if (!object) return notFound();
-  return new Response(object.body, { headers: { "content-type": contentType } });
+/** The latest transcript (as text) or summary (as JSON). */
+async function serveLatest(env: Env, id: string, step: Step): Promise<Response> {
+  const latest = await readLatest(env, id, step);
+  if (!latest) return notFound();
+  return step === "transcribe"
+    ? new Response(String(latest.output), { headers: { "content-type": "text/plain; charset=utf-8" } })
+    : json(latest.output);
 }
 
 /**
- * Replay a stage (?from=transcribe|summarize) by re-writing its input object: the R2 write fires the same
- * event notification as the original. Re-writing drops any test failure flag.
+ * Replay a stage (?from=transcribe|summarize) by queueing it again. Earlier runs are kept;
+ * the new one becomes the latest. A retry doesn't carry a test upload's failure flag.
+ * scripts/reprocess.ts passes ?trigger=reprocess so its runs are labelled as such.
  */
-async function retry(env: Env, id: string, from: string | null): Promise<Response> {
+async function retry(env: Env, id: string, url: URL): Promise<Response> {
+  const from = url.searchParams.get("from");
   if (from !== null && from !== "transcribe" && from !== "summarize") {
     return json({ error: 'from must be "transcribe" or "summarize"' }, 400);
   }
+  const trigger: Trigger = url.searchParams.get("trigger") === "reprocess" ? "reprocess" : "retry";
   if (!(await getVoicemail(env.DB, id))) return notFound();
-  // No stage given (the list page's Retry button): reuse the transcript if there is one.
-  const stage = from ?? ((await env.BUCKET.head(transcriptKey(id))) ? "summarize" : "transcribe");
 
-  const key = stage === "transcribe" ? audioKey(id) : transcriptKey(id);
-  const object = await env.BUCKET.get(key);
-  if (!object) {
-    return json({ error: `can't retry from ${stage}: ${key} doesn't exist` }, 409);
+  // No stage given (the list page's Retry button): reuse the transcript if there is one.
+  const transcript = await readLatest(env, id, "transcribe");
+  const stage: Step = from ?? (transcript ? "summarize" : "transcribe");
+
+  if (stage === "transcribe") {
+    if (!(await env.BUCKET.head(audioKey(id)))) {
+      return json({ error: `can't retry from transcribe: ${audioKey(id)} doesn't exist` }, 409);
+    }
+    await setStatus(env.DB, id, "uploaded");
+    await env.AUDIO_QUEUE.send({ id, step: "transcribe", trigger } satisfies StepMessage);
+  } else {
+    if (!transcript) return json({ error: "can't retry from summarize: there's no transcript yet" }, 409);
+    await setStatus(env.DB, id, "transcribing");
+    await env.SUMMARIZE_QUEUE.send({ id, step: "summarize", trigger, input: transcript.key } satisfies StepMessage);
   }
-  const body = await object.arrayBuffer();
-  await setStatus(env.DB, id, stage === "transcribe" ? "uploaded" : "transcribing");
-  await env.BUCKET.put(key, body, { httpMetadata: object.httpMetadata });
   return json({ id, retrying: stage }, 202);
 }
