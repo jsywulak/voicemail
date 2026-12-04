@@ -73,6 +73,21 @@ export function normalizeTime(raw: unknown): string | null {
 }
 
 /**
+ * True if the transcript spells the caller's name in more than one way
+ * ("Kenika" … "Camiga"). Only spellings actually in the transcript count, and a
+ * shorter form of the same name ("Kenika" vs "Kenika Jones") isn't a difference.
+ */
+export function nameIsUncertain(spellings: unknown, transcript: string): boolean {
+  if (!Array.isArray(spellings)) return false;
+  const heard = spellings
+    .map((s) => normalizeName(s, transcript))
+    .filter((s): s is string => s !== null)
+    .map((s) => new Set(words(s).filter((w) => !NAME_FILLER.has(w))));
+  const within = (a: Set<string>, b: Set<string>) => [...a].every((w) => b.has(w));
+  return heard.some((a, i) => heard.slice(i + 1).some((b) => !within(a, b) && !within(b, a)));
+}
+
+/**
  * When the call came in, from the phone system's "Received today/yesterday at 9:08 AM"
  * announcement, as a UTC instant. The model reads it, but the code only accepts it where
  * the phone system says it: at the very start of the transcript ("Today at 8, 18 a.m.",
@@ -112,13 +127,16 @@ export function normalizeCalledAt(
   return Date.parse(calledAt) <= Date.parse(recordedAt) + 60_000 ? calledAt : null;
 }
 
+/** "Kenika" → "Kenika (?)" when the transcript spells the name more than one way. */
+const withDoubt = (name: string | null, uncertain: boolean) => (name && uncertain ? `${name} (?)` : name);
+
 export function normalizeSummary(
   raw: Record<string, unknown>, transcript: string, recordedAt: string, timeZone: string,
 ): Summary {
   const summary = typeof raw.summary === "string" && raw.summary.trim() ? raw.summary.trim() : "(no summary)";
   return {
     called_at: normalizeCalledAt(raw.call_day, raw.call_time, transcript, recordedAt, timeZone),
-    caller_name: normalizeName(raw.caller_name, transcript),
+    caller_name: withDoubt(normalizeName(raw.caller_name, transcript), nameIsUncertain(raw.name_spellings, transcript)),
     callback_number: normalizePhone(raw.callback_number, transcript),
     summary,
     urgent: raw.urgent === true || raw.urgent === "true",

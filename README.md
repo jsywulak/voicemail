@@ -125,8 +125,8 @@ Tap ▶ to play the recording and read the transcript. The page updates itself w
 
 | Field | Rule |
 |---|---|
-| Caller | Name as given, plus company if stated. Blank if no name was said: never guessed. |
-| Summary | One to three sentences for whoever calls back: the animal and what's wrong, what the caller is asking for, and details needed before calling (budget, what they do or don't want done, medications, timing, waitlist or other-location requests). No name, number or "wants a callback" filler. Obvious veterinary mishearings are corrected ("diary of yosef" → diarrhea); garbled details are left out. |
+| Caller | Name as given, plus company if stated. Blank if no name was said: never guessed. If the transcript spells the name more than one way ("Kenika" … "Camiga"), the first spelling is shown with "(?)". |
+| Summary | One to three sentences for whoever calls back: the animal and what's wrong, what the caller is asking for, and details needed before calling (budget, what they do or don't want done, medications, timing, waitlist or other-location requests). No name, number or "wants a callback" filler. Obvious mishearings are corrected ("diary of yosef" → diarrhea), helped by the clinic's word list in `src/vocabulary.txt` (edit it and release to add words); garbled details are left out. |
 | Callback | Only a complete number the caller actually said, as `555-123-4567`, with `x204` for an extension. Never invented or completed. |
 | Call time | From the phone system's "Received today/yesterday at …" announcement, which is only accepted at the very start of the transcript or right after the word "received" (so a time the caller mentions is never used; if Whisper drops "today", today is assumed). "Today" is the day it was recorded, in the office timezone (`TIMEZONE` in `wrangler.jsonc`). Shows "Call time unknown" if the recording doesn't include the announcement; the list then sorts by recording time. |
 | Urgent | Only if the caller says it's urgent, time-sensitive, or needs action today. |
@@ -222,6 +222,7 @@ Don't roll back to a version from before run files (`runs/`, released December 2
    npm run reprocess -- --since 2026-11-25T18:00:00Z --from summarize          # dry run: lists what it would retry
    npm run reprocess -- --since 2026-11-25T18:00:00Z --from summarize --yes    # do it
    ```
+   It skips voicemails still being processed and, unless you pass `--include-recent`, ones uploaded in the last 30 minutes. Those are usually a test run's, so don't reprocess while `npm run release` is still running.
    Use `--from transcribe` to redo transcription too, and `--status failed` to retry only failed voicemails.
 
 **Voicemails stuck on "uploaded" or "transcribing":**

@@ -1,0 +1,27 @@
+# Words the clinic's callers use that speech recognition tends to mis-hear.
+# One per line; lines starting with # are ignored. Edit freely, then release.
+# The summarizer uses the list to correct mis-heard words in the summary; the
+# transcript itself is left as Whisper heard it. (Giving the list to Whisper as a
+# hint was tried on 2026-12-03 and made things worse: it changed a callback
+# number's digits and names, and invented a sentence.)
+
+# Symptoms and conditions
+lethargic
+diarrhea
+abscess
+dehydrated
+vomiting
+
+# Treatments and procedures
+subQ fluids
+deworming
+euthanasia
+tooth extraction
+
+# Medications
+Cerenia
+Mirataz
+clindamycin
+gabapentin
+ondansetron
+Zofran

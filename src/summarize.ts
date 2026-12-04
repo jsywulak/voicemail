@@ -1,5 +1,6 @@
 import { getVoicemail, saveSummary, setStatus } from "./db";
 import { failIfForced } from "./errors";
+import { VOCABULARY } from "./vocabulary";
 import { normalizeSummary, type Summary } from "./normalize";
 import type { StepMessage } from "./queue";
 import { newRun, readLatest, readRunOutput, saveFailedRun, saveRun } from "./runs";
@@ -12,17 +13,20 @@ const NO_SPEECH: Summary = {
   urgent: false,
 };
 
-const SYSTEM_PROMPT = `You extract details from office voicemail transcripts. Reply with a single JSON object and nothing else.
+export const SYSTEM_PROMPT = `You extract details from office voicemail transcripts. Reply with a single JSON object and nothing else.
 
 The recording usually starts (or occasionally ends) with the phone system announcing when the message came in, e.g. "Received today at 9:08 AM" or "yesterday at 10:59 PM". It may be surrounded by phone menu prompts like "press 5 to repeat". That announcement is not part of the caller's message. It is only ever at the very start or the very end of the transcript: a day or time said anywhere else is the caller talking, not the announcement.
+
+The transcript comes from speech recognition, which often mis-hears words. This is a veterinary clinic; words its callers often use: ${VOCABULARY.join(", ")}.
 
 Fields:
 - call_day: "today" or "yesterday", from the phone system's announcement. If the announcement gives a time but no day, use "today". null if there is no announcement.
 - call_time: the time in that announcement, as HH:MM in 24-hour time ("10:59 PM" is "22:59", "8 0 4 a.m." is "08:04"). null if there is no announcement.
 - name_quote: the exact words from the transcript where the caller says who they are (e.g. "hi my name is dana whitfield from acme plumbing"), copied word for word. null if they never say their name.
-- caller_name: the caller's name exactly as they said it. If they state their company, append it after a comma, e.g. "Dana Whitfield, Acme Plumbing". null if they don't say their name. Never guess or invent a name.
+- caller_name: the caller's name exactly as it is first written in the transcript. If they state their company, append it after a comma, e.g. "Dana Whitfield, Acme Plumbing". null if they don't say their name. Never guess or invent a name.
+- name_spellings: if the caller says their name more than once and the transcript spells it differently (e.g. "kenika" and later "camiga"), every spelling, copied from the transcript in the order they appear. Otherwise null.
 - callback_number: the phone number they want a call back on, exactly as spoken, formatted like 555-123-4567. Add an extension as " x204". null if no complete number is given. Never invent, guess or complete digits: if the number is cut off or incomplete, use null.
-- summary: plain sentences for the staff member who will call back: usually one or two sentences (15 to 40 words), up to three sentences (about 60 words) when the caller gives a lot of detail. Say which animal and what's wrong (symptoms and how long), and what the caller is asking for (an appointment, a same-day or sick visit, a refill, advice). Keep any details staff need before calling: budgets or cost limits, what the caller does or doesn't want done, medications, timing, and fallback requests such as a waitlist or another location. Don't say they want a callback (every caller does), and skip details already in other fields (name, phone number) and anything that wasn't said. If the transcript obviously mis-hears a veterinary word, write the correct word (e.g. "diary of yosef" is "diarrhea"); if a detail is too garbled to understand, leave it out rather than guess. Example: "Dog has been limping on his back left leg since Sunday and won't put weight on it; wants an appointment this week, mornings only, and asks whether an X-ray will be needed."
+- summary: plain sentences for the staff member who will call back: usually one or two sentences (15 to 40 words), up to three sentences (about 60 words) when the caller gives a lot of detail. Say which animal and what's wrong (symptoms and how long), and what the caller is asking for (an appointment, a same-day or sick visit, a refill, advice). Keep any details staff need before calling: budgets or cost limits, what the caller does or doesn't want done, medications, timing, and fallback requests such as a waitlist or another location. Don't say they want or request a callback (every caller does), and skip anything that wasn't said. Never include the caller's name or phone number in the summary: they are shown separately. If the transcript obviously mis-hears a word, especially one from the clinic's list above, write the correct word (e.g. "diary of yosef" is "diarrhea", "access" is "abscess"); if a detail is too garbled to understand, leave it out rather than guess. Example: "Dog has been limping on his back left leg since Sunday and won't put weight on it; wants an appointment this week, mornings only, and asks whether an X-ray will be needed."
 - urgent: true only if the caller says it is urgent, an emergency, time-sensitive, or needs action today. Otherwise false.`;
 
 /** Pull a JSON object out of a model response that may be an object or a string. */
