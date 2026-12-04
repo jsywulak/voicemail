@@ -126,6 +126,7 @@ Tap ▶ to play the recording and read the transcript. The page updates itself w
 | Field | Rule |
 |---|---|
 | Caller | Name as given, plus company if stated. Blank if no name was said: never guessed. |
+| Summary | One to three sentences for whoever calls back: the animal and what's wrong, what the caller is asking for, and details needed before calling (budget, what they do or don't want done, medications, timing, waitlist or other-location requests). No name, number or "wants a callback" filler. Obvious veterinary mishearings are corrected ("diary of yosef" → diarrhea); garbled details are left out. |
 | Callback | Only a complete number the caller actually said, as `555-123-4567`, with `x204` for an extension. Never invented or completed. |
 | Call time | From the phone system's "Received today/yesterday at …" announcement, which is only accepted at the very start of the transcript or right after the word "received" (so a time the caller mentions is never used; if Whisper drops "today", today is assumed). "Today" is the day it was recorded, in the office timezone (`TIMEZONE` in `wrangler.jsonc`). Shows "Call time unknown" if the recording doesn't include the announcement; the list then sorts by recording time. |
 | Urgent | Only if the caller says it's urgent, time-sensitive, or needs action today. |

@@ -12,7 +12,8 @@ Feature: Extracting the right details from a voicemail
     And the caller name includes "Acme Plumbing"
     And the callback number is "555-123-4567 x204"
     And it is marked urgent
-    And the summary is under 20 words
+    And the summary is between 3 and 60 words
+    And the summary mentions "leak"
     And the summary doesn't mention "Dana"
 
   Scenario: Name and number, not urgent
@@ -20,7 +21,8 @@ Feature: Extracting the right details from a voicemail
     Then the caller name includes "Priya"
     And the callback number is "617-555-0199"
     And it is not marked urgent
-    And the summary is under 20 words
+    And the summary is between 3 and 60 words
+    And the summary mentions "orientation"
     And the summary doesn't mention "Priya"
 
   Scenario: No name, number or call time given: nothing is invented
@@ -29,7 +31,7 @@ Feature: Extracting the right details from a voicemail
     And the callback is empty
     And the call time is empty
     And it is not marked urgent
-    And the summary is under 20 words
+    And the summary is between 3 and 60 words
 
   Scenario: A number that trails off is not completed
     Given the "partial_number" voicemail has been processed

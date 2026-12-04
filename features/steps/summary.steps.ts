@@ -80,9 +80,13 @@ Then("it is not marked urgent", function (this: VoicemailWorld) {
   assert.equal(this.vars.v.urgent, false, `urgent${ctx(this)}`);
 });
 
-Then("the summary is under {int} words", function (this: VoicemailWorld, max: number) {
+Then("the summary is between {int} and {int} words", function (this: VoicemailWorld, min: number, max: number) {
   const n = this.vars.v.summary.split(/\s+/).filter(Boolean).length;
-  assert.ok(n < max, `summary has ${n} words${ctx(this)}`);
+  assert.ok(n >= min && n <= max, `summary has ${n} words${ctx(this)}`);
+});
+
+Then("the summary mentions {string}", function (this: VoicemailWorld, text: string) {
+  assert.ok(this.vars.v.summary.toLowerCase().includes(text.toLowerCase()), `summary${ctx(this)}`);
 });
 
 Then("the summary doesn't mention {string}", function (this: VoicemailWorld, text: string) {
