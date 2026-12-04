@@ -21,9 +21,15 @@ Feature: Reviewing voicemails on the list page
     Given the "plumber_urgent" voicemail has been processed
     When I open the list page
     Then I see the voicemail's summary
-    And I see a tap-to-call link for its callback number
-    And I see its caller name
+    And I see its caller and callback number as the API reports them
     And it shows the status "done"
+
+  @browser @llm
+  Scenario: A caller's name and number are shown, with a tap-to-call link
+    Given the "plumber_urgent" voicemail has been processed
+    When I open the list page
+    Then I see a tap-to-call link for its callback number
+    And I see its caller name
 
   @browser
   Scenario: A voicemail without the phone's announcement shows its call time as unknown

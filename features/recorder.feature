@@ -16,7 +16,8 @@ Feature: Recording a voicemail on the phone
     Then the page says the voicemail was uploaded
     And the stored recording is a 16 kHz mono 16-bit WAV of about 18 seconds
     And within 180 seconds the voicemail's status is "done"
-    And the caller name includes "Dana"
+    And within 5 seconds the voicemail has a transcript
+    And the transcript mentions "basement"
 
   Scenario: Discarding a recording uploads nothing
     Given the microphone is playing the "package_no_details" voicemail

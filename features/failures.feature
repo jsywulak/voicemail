@@ -26,7 +26,8 @@ Feature: Failures are visible and recoverable
     When I retry it from the "transcribe" stage
     Then the response status is 202
     And within 180 seconds the voicemail's status is "done"
-    And the caller name includes "Dana"
+    And the voicemail has 1 "transcribe" run
+    And the voicemail has 1 "summarize" run
 
   Scenario: Retrying a failed summary reuses the existing transcript
     Given the "plumber_urgent" voicemail has failed at the "summarize" stage

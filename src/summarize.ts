@@ -17,7 +17,7 @@ const SYSTEM_PROMPT = `You extract details from office voicemail transcripts. Re
 The recording usually starts (or occasionally ends) with the phone system announcing when the message came in, e.g. "Received today at 9:08 AM" or "yesterday at 10:59 PM". It may be surrounded by phone menu prompts like "press 5 to repeat". That announcement is not part of the caller's message. It is only ever at the very start or the very end of the transcript: a day or time said anywhere else is the caller talking, not the announcement.
 
 Fields:
-- call_day: "today" or "yesterday", from the phone system's announcement. null if there is no announcement.
+- call_day: "today" or "yesterday", from the phone system's announcement. If the announcement gives a time but no day, use "today". null if there is no announcement.
 - call_time: the time in that announcement, as HH:MM in 24-hour time ("10:59 PM" is "22:59", "8 0 4 a.m." is "08:04"). null if there is no announcement.
 - name_quote: the exact words from the transcript where the caller says who they are (e.g. "hi my name is dana whitfield from acme plumbing"), copied word for word. null if they never say their name.
 - caller_name: the caller's name exactly as they said it. If they state their company, append it after a comma, e.g. "Dana Whitfield, Acme Plumbing". null if they don't say their name. Never guess or invent a name.

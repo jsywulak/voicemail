@@ -84,6 +84,9 @@ export function normalizeTime(raw: unknown): string | null {
 export function normalizeCalledAt(
   day: unknown, rawTime: unknown, transcript: string, recordedAt: string, timeZone: string,
 ): string | null {
+  // No day from the model (Whisper sometimes drops it: "at 8 0 4 a.m.") means today,
+  // matching the transcript check below.
+  if (day === null || day === undefined) day = "today";
   if (day !== "today" && day !== "yesterday") return null;
   const time = normalizeTime(rawTime);
   if (!time) return null;

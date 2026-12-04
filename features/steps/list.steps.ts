@@ -57,6 +57,19 @@ Then("I see a tap-to-call link for its callback number", async function (this: V
   await expect(link).toContainText(this.vars.v.callback_number);
 });
 
+// Model-independent: renders whatever the summarizer produced, including nothing.
+Then("I see its caller and callback number as the API reports them", async function (this: VoicemailWorld) {
+  const v = this.vars.v;
+  await expect(row(this).locator(".caller")).toHaveText(v.caller_name || "Unknown caller");
+  const link = row(this).locator(".callback");
+  if (v.callback_number) {
+    await expect(link).toHaveText(v.callback_number);
+    await expect(link).toHaveAttribute("href", /^tel:\+?\d/);
+  } else {
+    await expect(link).toBeHidden();
+  }
+});
+
 Then("I see its caller name", async function (this: VoicemailWorld) {
   await expect(row(this)).toContainText(this.vars.v.caller_name);
 });
