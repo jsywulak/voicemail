@@ -37,6 +37,8 @@ button:disabled { opacity: 0.5; }
 .summary { margin: 4px 0; }
 .voicemail .error { margin: 4px 0; }
 .meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 0.85rem; }
+.meta .called:not(.unknown) { font-weight: 600; }
+.meta .called.unknown { font-style: italic; }
 .status { font-weight: 600; }
 .status-done { color: var(--ok); }
 .status-failed { color: var(--danger); }

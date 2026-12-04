@@ -33,6 +33,7 @@ Feature: Extracting the right details from a voicemail
     And the callback is empty
     And the date is empty
     And the time is empty
+    And the call time is empty
     And it is not marked urgent
     And the summary is under 20 words
 
@@ -41,4 +42,13 @@ Feature: Extracting the right details from a voicemail
     Then the caller name includes "Marcus"
     And the callback is empty
     And the date is empty
+    And it is not marked urgent
+
+  Scenario: The phone system's announcement gives the call time, not the caller's date
+    Given the "preamble_yesterday" voicemail has been processed
+    Then the call time is yesterday at "22:59"
+    And the caller name includes "Sam"
+    And the callback number is "413-555-0172"
+    And the date is the coming Friday
+    And the time is "14:00"
     And it is not marked urgent

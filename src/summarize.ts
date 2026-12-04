@@ -6,6 +6,7 @@ import type { StepMessage } from "./queue";
 import { newRun, readLatest, readRunOutput, saveFailedRun, saveRun } from "./runs";
 
 const NO_SPEECH: Summary = {
+  called_at: null,
   caller_name: null,
   callback_number: null,
   date: null,
@@ -16,12 +17,16 @@ const NO_SPEECH: Summary = {
 
 const SYSTEM_PROMPT = `You extract details from office voicemail transcripts. Reply with a single JSON object and nothing else.
 
+The recording usually starts with the phone system announcing when the message came in, e.g. "Received today at 9:08 AM" or "yesterday at 10:59 PM". That announcement is not part of the caller's message.
+
 Fields:
+- call_day: "today" or "yesterday", from the phone system's announcement. null if there is no announcement.
+- call_time: the time in that announcement, as HH:MM in 24-hour time ("10:59 PM" is "22:59", "8 0 4 a.m." is "08:04"). null if there is no announcement.
 - name_quote: the exact words from the transcript where the caller says who they are (e.g. "hi my name is dana whitfield from acme plumbing"), copied word for word. null if they never say their name.
 - caller_name: the caller's name exactly as they said it. If they state their company, append it after a comma, e.g. "Dana Whitfield, Acme Plumbing". null if they don't say their name. Never guess or invent a name.
 - callback_number: the phone number they want a call back on, exactly as spoken, formatted like 555-123-4567. Add an extension as " x204". null if no complete number is given. Never invent, guess or complete digits: if the number is cut off or incomplete, use null.
-- date: a specific date the caller mentions (an appointment, visit or deadline) as YYYY-MM-DD, taken from the calendar provided. "Tomorrow" and weekday names must be looked up in that calendar. null if no specific day is mentioned (e.g. "later this week", "soon").
-- time: a specific time the caller mentions, as HH:MM in 24-hour time ("3 PM" is "15:00", "10:30 in the morning" is "10:30"). null if none.
+- date: a specific date the caller mentions (an appointment, visit or deadline) as YYYY-MM-DD, taken from the calendar provided. "Tomorrow" and weekday names must be looked up in that calendar. null if no specific day is mentioned (e.g. "later this week", "soon"). Never use the phone system's announcement here.
+- time: a specific time the caller mentions, as HH:MM in 24-hour time ("3 PM" is "15:00", "10:30 in the morning" is "10:30"). null if none. Never use the phone system's announcement here.
 - summary: what the caller wants, in under 20 words. Do not include the caller's name.
 - urgent: true only if the caller says it is urgent, an emergency, time-sensitive, or needs action today. Otherwise false.`;
 
@@ -96,7 +101,7 @@ export async function summarize(env: Env, msg: StepMessage): Promise<void> {
       run.params = answer.params;
       run.raw_output = answer.raw;
       run.notes.push(...answer.notes);
-      summary = normalizeSummary(answer.parsed, transcript);
+      summary = normalizeSummary(answer.parsed, transcript, row.created_at, env.TIMEZONE);
     }
     run.output = summary;
 

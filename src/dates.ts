@@ -39,11 +39,27 @@ export function addDays(date: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
+/** The UTC instant (ISO) of a wall-clock date and time in a timezone. */
+export function localToUtc(date: string, time: string, timeZone: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  const [h, min] = time.split(":").map(Number);
+  const target = Date.UTC(y, m - 1, d, h, min);
+  let guess = target;
+  // Correct by the zone's offset; the second pass settles DST boundaries.
+  for (let i = 0; i < 2; i++) {
+    const local = localMoment(new Date(guess).toISOString(), timeZone);
+    const [ly, lm, ld] = local.date.split("-").map(Number);
+    const [lh, lmin] = local.time.split(":").map(Number);
+    guess += target - Date.UTC(ly, lm - 1, ld, lh, lmin);
+  }
+  return new Date(guess).toISOString();
+}
+
 /** Text block describing "now" and the next 7 days, for the prompt. */
 export function calendarContext(iso: string, timeZone: string): string {
   const now = localMoment(iso, timeZone);
   const lines = [
-    `Voicemail received: ${now.weekday} ${now.date} at ${now.time} (${timeZone}).`,
+    `Voicemail recorded: ${now.weekday} ${now.date} at ${now.time} (${timeZone}).`,
     `Calendar (a weekday name means the next one after today):`,
     `- today: ${now.weekday} ${now.date}`,
   ];

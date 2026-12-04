@@ -26,6 +26,13 @@ Feature: Reviewing voicemails on the list page
     And it shows the status "done"
 
   @browser
+  Scenario: A voicemail without the phone's announcement shows its call time as unknown
+    Given 4 seconds of silence has been processed
+    When I open the list page
+    Then it shows "Call time unknown"
+    And it shows when it was recorded
+
+  @browser
   Scenario: Tapping a voicemail shows its transcript and plays the recording
     Given the "plumber_urgent" voicemail has been processed
     When I open the list page

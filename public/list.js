@@ -1,4 +1,4 @@
-// List page: render GET /api/voicemails (already ordered urgent-first, then newest),
+// List page: render GET /api/voicemails (already ordered urgent-first, then newest call),
 // poll while anything is still in progress. All text goes in via textContent.
 
 const list = document.getElementById("voicemails");
@@ -13,7 +13,7 @@ const api = async (path, options) => {
   return res;
 };
 
-const fmtReceived = (iso) =>
+const fmtWhen = (iso) =>
   new Date(iso).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 function fmtMentioned(date, time) {
@@ -64,8 +64,12 @@ function render(v, existing) {
   const status = li.querySelector(".status");
   status.textContent = v.status;
   status.className = `status status-${v.status}`;
+  // Called: from the phone system's announcement; Recorded: when the office uploaded it.
+  const called = li.querySelector(".called");
+  setText(called, !done ? "" : v.called_at ? `Called ${fmtWhen(v.called_at)}` : "Call time unknown");
+  called.classList.toggle("unknown", done && !v.called_at);
+  li.querySelector(".received").textContent = `Recorded ${fmtWhen(v.created_at)}`;
   setText(li.querySelector(".mentioned"), fmtMentioned(v.date, v.time));
-  li.querySelector(".received").textContent = fmtReceived(v.created_at);
   li.querySelector(".retry").hidden = v.status !== "failed";
   return li;
 }

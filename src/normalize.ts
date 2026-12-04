@@ -2,7 +2,10 @@
 // but we don't rely on that: anything that isn't supported by the transcript, or
 // isn't in the required format, becomes null.
 
+import { addDays, localMoment, localToUtc } from "./dates";
+
 export interface Summary {
+  called_at: string | null; // ISO UTC; when the caller phoned (from the phone system's announcement)
   caller_name: string | null;
   callback_number: string | null;
   date: string | null;
@@ -77,9 +80,34 @@ export function normalizeTime(raw: unknown): string | null {
   return h < 24 && min < 60 ? `${String(h).padStart(2, "0")}:${m[2]}` : null;
 }
 
-export function normalizeSummary(raw: Record<string, unknown>, transcript: string): Summary {
+/**
+ * When the call came in, from the phone system's "Received today/yesterday at 9:08 AM"
+ * announcement, as a UTC instant. null unless the day word and the time's digits were
+ * actually said, and the result is no later than when the voicemail was recorded.
+ */
+export function normalizeCalledAt(
+  day: unknown, rawTime: unknown, transcript: string, recordedAt: string, timeZone: string,
+): string | null {
+  if (day !== "today" && day !== "yesterday") return null;
+  if (!new RegExp(`\\b${day}\\b`, "i").test(transcript)) return null;
+  const time = normalizeTime(rawTime);
+  if (!time) return null;
+  const [h, min] = time.split(":").map(Number);
+  // Spoken as 12-hour time: 22:59 → "1059", 09:08 → "908" (also "9 0 8"), 15:00 → "3".
+  const spoken = `${h % 12 || 12}${min === 0 ? "" : String(min).padStart(2, "0")}`;
+  if (!digitStream(transcript).includes(spoken)) return null;
+
+  const recordedDay = localMoment(recordedAt, timeZone).date;
+  const calledAt = localToUtc(day === "today" ? recordedDay : addDays(recordedDay, -1), time, timeZone);
+  return Date.parse(calledAt) <= Date.parse(recordedAt) + 60_000 ? calledAt : null;
+}
+
+export function normalizeSummary(
+  raw: Record<string, unknown>, transcript: string, recordedAt: string, timeZone: string,
+): Summary {
   const summary = typeof raw.summary === "string" && raw.summary.trim() ? raw.summary.trim() : "(no summary)";
   return {
+    called_at: normalizeCalledAt(raw.call_day, raw.call_time, transcript, recordedAt, timeZone),
     caller_name: normalizeName(raw.caller_name, transcript),
     callback_number: normalizePhone(raw.callback_number, transcript),
     date: normalizeDate(raw.date),

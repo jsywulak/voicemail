@@ -26,3 +26,8 @@ No rush, you can pick it up whenever you get a chance."
 
 make partial_number Fred \
   "Hi, it's Marcus. Give me a call back at 555, 12... actually, never mind, I'll just try you again later this week."
+
+make preamble_yesterday Samantha \
+  "Received yesterday at 10:59 PM. \
+Hi, this is Sam Okafor from Greenway Kennels. I'm calling about the boarding forms. \
+Can you call me back on Friday at 2 PM? My number is 413-555-0172. Thanks."

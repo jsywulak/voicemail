@@ -65,6 +65,14 @@ Then("it shows the status {string}", async function (this: VoicemailWorld, statu
   await expect(row(this).locator(".status")).toHaveText(status);
 });
 
+Then("it shows {string}", async function (this: VoicemailWorld, text: string) {
+  await expect(row(this)).toContainText(text);
+});
+
+Then("it shows when it was recorded", async function (this: VoicemailWorld) {
+  await expect(row(this).locator(".received")).toHaveText(/^Recorded \w+/);
+});
+
 When("I press play on the voicemail", async function (this: VoicemailWorld) {
   await row(this).getByRole("button", { name: /play/i }).click();
 });

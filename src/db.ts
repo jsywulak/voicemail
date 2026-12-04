@@ -1,8 +1,11 @@
+import type { Summary } from "./normalize";
+
 export type Status = "uploaded" | "transcribing" | "summarizing" | "done" | "failed";
 
 export interface Voicemail {
   id: string;
-  created_at: string;
+  created_at: string; // recording/upload time
+  called_at: string | null; // when the caller phoned, if the recording announced it
   updated_at: string;
   status: Status;
   error: string | null;
@@ -36,7 +39,7 @@ export async function getVoicemail(db: D1Database, id: string): Promise<Voicemai
 
 export async function listVoicemails(db: D1Database): Promise<Voicemail[]> {
   const { results } = await db
-    .prepare("SELECT * FROM voicemails ORDER BY urgent DESC, created_at DESC LIMIT 500")
+    .prepare("SELECT * FROM voicemails ORDER BY urgent DESC, COALESCE(called_at, created_at) DESC LIMIT 500")
     .all<Row>();
   return results.map(fromRow);
 }
@@ -56,15 +59,15 @@ export async function deleteVoicemail(db: D1Database, id: string): Promise<boole
 export async function saveSummary(
   db: D1Database,
   id: string,
-  s: { caller_name: string | null; callback_number: string | null; date: string | null; time: string | null; summary: string; urgent: boolean },
+  s: Summary,
 ): Promise<void> {
   await db
     .prepare(
       `UPDATE voicemails
          SET status = 'done', error = NULL, updated_at = ?,
-             caller_name = ?, callback_number = ?, date = ?, time = ?, summary = ?, urgent = ?
+             called_at = ?, caller_name = ?, callback_number = ?, date = ?, time = ?, summary = ?, urgent = ?
        WHERE id = ?`,
     )
-    .bind(now(), s.caller_name, s.callback_number, s.date, s.time, s.summary, s.urgent ? 1 : 0, id)
+    .bind(now(), s.called_at, s.caller_name, s.callback_number, s.date, s.time, s.summary, s.urgent ? 1 : 0, id)
     .run();
 }
