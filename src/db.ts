@@ -12,8 +12,6 @@ export interface Voicemail {
   duration_seconds: number | null;
   caller_name: string | null;
   callback_number: string | null;
-  date: string | null;
-  time: string | null;
   summary: string | null;
   urgent: boolean;
 }
@@ -65,9 +63,9 @@ export async function saveSummary(
     .prepare(
       `UPDATE voicemails
          SET status = 'done', error = NULL, updated_at = ?,
-             called_at = ?, caller_name = ?, callback_number = ?, date = ?, time = ?, summary = ?, urgent = ?
+             called_at = ?, caller_name = ?, callback_number = ?, date = NULL, time = NULL, summary = ?, urgent = ?
        WHERE id = ?`,
     )
-    .bind(now(), s.called_at, s.caller_name, s.callback_number, s.date, s.time, s.summary, s.urgent ? 1 : 0, id)
+    .bind(now(), s.called_at, s.caller_name, s.callback_number, s.summary, s.urgent ? 1 : 0, id)
     .run();
 }

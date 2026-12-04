@@ -112,10 +112,10 @@ Run `infra/tf apply` after changing it. The summarizer doesn't need a rule: the 
 
 Recordings stop automatically after 15 minutes. The screen stays on while recording.
 
-**Review** (`/list`): urgent voicemails come first, then newest. Each one shows:
+**Review** (`/list`): urgent voicemails come first, then newest call. Each one shows:
 - the caller and a tap-to-call number (extensions dial automatically)
 - the summary
-- any date or time the caller mentioned, and when it was received
+- when they called (from the phone's "Received … at …" announcement) and when it was recorded
 
 Tap ▶ to play the recording and read the transcript. The page updates itself while voicemails are still processing.
 
@@ -127,7 +127,7 @@ Tap ▶ to play the recording and read the transcript. The page updates itself w
 |---|---|
 | Caller | Name as given, plus company if stated. Blank if no name was said: never guessed. |
 | Callback | Only a complete number the caller actually said, as `555-123-4567`, with `x204` for an extension. Never invented or completed. |
-| Date / time | A specific day or time the caller mentioned. "Tomorrow" and weekday names are resolved against when the voicemail was recorded, in the office timezone (`TIMEZONE` in `wrangler.jsonc`). |
+| Call time | From the phone system's "Received today/yesterday at …" announcement, which is only accepted at the very start of the transcript or right after the word "received" (so a time the caller mentions is never used; if Whisper drops "today", today is assumed). "Today" is the day it was recorded, in the office timezone (`TIMEZONE` in `wrangler.jsonc`). Shows "Call time unknown" if the recording doesn't include the announcement; the list then sorts by recording time. |
 | Urgent | Only if the caller says it's urgent, time-sensitive, or needs action today. |
 
 The model is told these rules, and the code enforces them: a name or number whose words or digits don't appear in the transcript is dropped.

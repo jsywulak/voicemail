@@ -8,8 +8,6 @@ export interface Summary {
   called_at: string | null; // ISO UTC; when the caller phoned (from the phone system's announcement)
   caller_name: string | null;
   callback_number: string | null;
-  date: string | null;
-  time: string | null;
   summary: string;
   urgent: boolean;
 }
@@ -66,12 +64,6 @@ export function normalizeName(raw: unknown, transcript: string): string | null {
   return name;
 }
 
-export function normalizeDate(raw: unknown): string | null {
-  if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
-  const d = new Date(`${raw}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(raw) ? raw : null;
-}
-
 export function normalizeTime(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const m = /^(\d{1,2}):(\d{2})$/.exec(raw.trim());
@@ -82,20 +74,35 @@ export function normalizeTime(raw: unknown): string | null {
 
 /**
  * When the call came in, from the phone system's "Received today/yesterday at 9:08 AM"
- * announcement, as a UTC instant. null unless the day word and the time's digits were
- * actually said, and the result is no later than when the voicemail was recorded.
+ * announcement, as a UTC instant. The model reads it, but the code only accepts it where
+ * the phone system says it: at the very start of the transcript ("Today at 8, 18 a.m.",
+ * "at 8 0 4 a.m.") or straight after the word "received" ("Message received today at
+ * 8.30 a.m.", also at the end). A time the caller says mid-message never matches.
+ * Whisper sometimes drops the day word; then it's today. Null if the result is later
+ * than the recording.
  */
 export function normalizeCalledAt(
   day: unknown, rawTime: unknown, transcript: string, recordedAt: string, timeZone: string,
 ): string | null {
   if (day !== "today" && day !== "yesterday") return null;
-  if (!new RegExp(`\\b${day}\\b`, "i").test(transcript)) return null;
   const time = normalizeTime(rawTime);
   if (!time) return null;
   const [h, min] = time.split(":").map(Number);
   // Spoken as 12-hour time: 22:59 → "1059", 09:08 → "908" (also "9 0 8"), 15:00 → "3".
   const spoken = `${h % 12 || 12}${min === 0 ? "" : String(min).padStart(2, "0")}`;
-  if (!digitStream(transcript).includes(spoken)) return null;
+
+  const tokens = transcript.trim().split(/\s+/);
+  const word = (i: number) => (tokens[i] ?? "").toLowerCase().replace(/[^a-z]/g, "");
+  /** Does "[today|yesterday] [at] <time>" starting at token i say the model's day and time? */
+  const announcesAt = (i: number) => {
+    let saidDay = "today";
+    if (word(i) === "today" || word(i) === "yesterday") saidDay = word(i++);
+    if (word(i) === "at") i++;
+    if (!/^\d/.test(tokens[i] ?? "")) return false;
+    return saidDay === day && digitStream(tokens.slice(i, i + 4).join(" ")).startsWith(spoken);
+  };
+  const starts = [0, ...tokens.flatMap((_, i) => (word(i) === "received" ? [i + 1] : []))];
+  if (!starts.some(announcesAt)) return null;
 
   const recordedDay = localMoment(recordedAt, timeZone).date;
   const calledAt = localToUtc(day === "today" ? recordedDay : addDays(recordedDay, -1), time, timeZone);
@@ -110,8 +117,6 @@ export function normalizeSummary(
     called_at: normalizeCalledAt(raw.call_day, raw.call_time, transcript, recordedAt, timeZone),
     caller_name: normalizeName(raw.caller_name, transcript),
     callback_number: normalizePhone(raw.callback_number, transcript),
-    date: normalizeDate(raw.date),
-    time: normalizeTime(raw.time),
     summary,
     urgent: raw.urgent === true || raw.urgent === "true",
   };

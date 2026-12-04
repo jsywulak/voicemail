@@ -8,8 +8,8 @@ CREATE TABLE voicemails (
   duration_seconds REAL,
   caller_name      TEXT,
   callback_number  TEXT,
-  date             TEXT,                       -- YYYY-MM-DD mentioned by the caller
-  time             TEXT,                       -- HH:MM (24h) mentioned by the caller
+  date             TEXT,                       -- unused since 2026-12-03 (was: YYYY-MM-DD mentioned by the caller)
+  time             TEXT,                       -- unused since 2026-12-03 (was: HH:MM mentioned by the caller)
   summary          TEXT,
   urgent           INTEGER NOT NULL DEFAULT 0  -- 0/1
 );

@@ -31,3 +31,7 @@ make preamble_yesterday Samantha \
   "Received yesterday at 10:59 PM. \
 Hi, this is Sam Okafor from Greenway Kennels. I'm calling about the boarding forms. \
 Can you call me back on Friday at 2 PM? My number is 413-555-0172. Thanks."
+
+make preamble_end Daniel \
+  "Hi, this is Rosa Diaz. My dog started limping yesterday around 4 PM and he won't put weight on his back leg. \
+Please call me at 508-555-0143. Received today at 7:45 AM."

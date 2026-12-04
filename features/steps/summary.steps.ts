@@ -1,7 +1,7 @@
 import { Given, Then } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
 import type { VoicemailWorld } from "../support/world.ts";
-import { addDays, localMoment, localToUtc, weekdayOf } from "../../src/dates.ts";
+import { addDays, localMoment, localToUtc } from "../../src/dates.ts";
 import { fixture, uploadOk, waitForStatus } from "../support/voicemails.ts";
 
 const TIMEZONE = process.env.TIMEZONE ?? "America/New_York";
@@ -26,7 +26,7 @@ Then("its summary file matches the list entry", async function (this: VoicemailW
   assert.equal(res.status, 200, `summary endpoint returned ${res.status}`);
   const file = res.json;
   const v = this.vars.v;
-  for (const field of ["called_at", "caller_name", "callback_number", "date", "time", "summary", "urgent"]) {
+  for (const field of ["called_at", "caller_name", "callback_number", "summary", "urgent"]) {
     assert.ok(field in file, `the summary of ${this.vars.id} lacks ${field}`);
     assert.deepEqual(file[field], v[field], `${field}: file ${JSON.stringify(file[field])} vs D1 ${JSON.stringify(v[field])}`);
   }
@@ -34,7 +34,7 @@ Then("its summary file matches the list entry", async function (this: VoicemailW
 
 Then("the summary fields have the right types", function (this: VoicemailWorld) {
   const v = this.vars.v;
-  for (const f of ["caller_name", "callback_number", "date", "time"]) {
+  for (const f of ["caller_name", "callback_number"]) {
     assert.ok(v[f] === null || typeof v[f] === "string", `${f} is ${typeof v[f]}`);
   }
   if (v.called_at !== null) {
@@ -53,7 +53,7 @@ Then("the caller name includes {string}", function (this: VoicemailWorld, part: 
 });
 
 Then("the {word} is empty", function (this: VoicemailWorld, field: string) {
-  const key = { caller: "caller_name", callback: "callback_number", date: "date", time: "time" }[field] ?? field;
+  const key = { caller: "caller_name", callback: "callback_number" }[field] ?? field;
   assert.equal(this.vars.v[key], null, `${key} should be null${ctx(this)}`);
 });
 
@@ -61,30 +61,15 @@ Then("the call time is empty", function (this: VoicemailWorld) {
   assert.equal(this.vars.v.called_at, null, `called_at should be null${ctx(this)}`);
 });
 
-Then("the call time is yesterday at {string}", function (this: VoicemailWorld, time: string) {
+Then("the call time is {word} at {string}", function (this: VoicemailWorld, day: string, time: string) {
+  assert.ok(day === "today" || day === "yesterday", `unsupported day "${day}"`);
   const today = localMoment(this.vars.v.created_at, TIMEZONE).date;
-  const expected = localToUtc(addDays(today, -1), time, TIMEZONE);
+  const expected = localToUtc(day === "today" ? today : addDays(today, -1), time, TIMEZONE);
   assert.equal(this.vars.v.called_at, expected, `called_at (recorded ${today})${ctx(this)}`);
 });
 
 Then("the callback number is {string}", function (this: VoicemailWorld, expected: string) {
   assert.equal(this.vars.v.callback_number, expected, `callback_number${ctx(this)}`);
-});
-
-Then("the time is {string}", function (this: VoicemailWorld, expected: string) {
-  assert.equal(this.vars.v.time, expected, `time${ctx(this)}`);
-});
-
-Then("the date is tomorrow", function (this: VoicemailWorld) {
-  const today = localMoment(this.vars.v.created_at, TIMEZONE).date;
-  assert.equal(this.vars.v.date, addDays(today, 1), `date (uploaded ${today})${ctx(this)}`);
-});
-
-Then("the date is the coming {word}", function (this: VoicemailWorld, weekday: string) {
-  const today = localMoment(this.vars.v.created_at, TIMEZONE).date;
-  let expected = addDays(today, 1);
-  while (weekdayOf(expected) !== weekday) expected = addDays(expected, 1);
-  assert.equal(this.vars.v.date, expected, `date (uploaded ${today})${ctx(this)}`);
 });
 
 Then("it is marked urgent", function (this: VoicemailWorld) {

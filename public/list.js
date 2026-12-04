@@ -16,19 +16,6 @@ const api = async (path, options) => {
 const fmtWhen = (iso) =>
   new Date(iso).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-function fmtMentioned(date, time) {
-  const parts = [];
-  if (date) {
-    const [y, m, d] = date.split("-").map(Number);
-    parts.push(new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }));
-  }
-  if (time) {
-    const [h, min] = time.split(":").map(Number);
-    parts.push(new Date(2000, 0, 1, h, min).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }));
-  }
-  return parts.length ? `Mentions: ${parts.join(", ")}` : "";
-}
-
 /** "555-123-4567 x204" → "tel:+15551234567,204" (the comma makes phones dial the extension). */
 function telHref(number) {
   const [main, ext] = number.split(/\s*x/);
@@ -69,7 +56,6 @@ function render(v, existing) {
   setText(called, !done ? "" : v.called_at ? `Called ${fmtWhen(v.called_at)}` : "Call time unknown");
   called.classList.toggle("unknown", done && !v.called_at);
   li.querySelector(".received").textContent = `Recorded ${fmtWhen(v.created_at)}`;
-  setText(li.querySelector(".mentioned"), fmtMentioned(v.date, v.time));
   li.querySelector(".retry").hidden = v.status !== "failed";
   return li;
 }
